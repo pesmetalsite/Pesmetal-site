@@ -6,22 +6,39 @@ import { api, getToken } from '@/lib/api'
 export default function MarketingPage() {
   const [data, setData] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [integrations, setIntegrations] = useState<any>({ meta_pixel_id: '', google_analytics_id: '', gtm_id: '' })
   const [saved, setSaved] = useState('')
 
   useEffect(() => {
+    setLoading(true)
+    setLoadError(false)
     Promise.all([
-      api('/dashboard/campaigns', {}, getToken()!).catch(() => ({ data: [] })),
-      api('/settings/integrations', {}, getToken()!).catch(() => ({ settings: {} })),
+      api('/dashboard/campaigns', {}, getToken()!),
+      api('/settings/integrations', {}, getToken()!),
     ]).then(([c, i]) => {
       setData(c.data || []); setIntegrations(i.settings || {}); setLoading(false)
-    }).catch(() => setLoading(false))
-  }, [])
+    }).catch(() => setLoadError(true)).finally(() => setLoading(false))
+  }, [attempt])
 
   const saveIntegrations = async () => {
-    await api('/settings/integrations', { method: 'PUT', body: JSON.stringify(integrations) }, getToken()!)
-    setSaved('Rastreamento salvo'); setTimeout(() => setSaved(''), 2500)
+    try {
+      await api('/settings/integrations', { method: 'PUT', body: JSON.stringify(integrations) }, getToken()!)
+      setSaved('Rastreamento salvo')
+    } catch {
+      setSaved('Não foi possível salvar o rastreamento.')
+    }
   }
+
+  if (loadError) return (
+    <AppShell title="Marketing & Rastreamento">
+      <div className="card" role="alert">
+        <p>Não foi possível carregar os dados.</p>
+        <button type="button" className="btn btn-primary" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button>
+      </div>
+    </AppShell>
+  )
 
   return (
     <AppShell title="Marketing & Rastreamento">

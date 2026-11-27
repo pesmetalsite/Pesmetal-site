@@ -13,22 +13,35 @@ export default function RelatoriosPage() {
   const [funnel, setFunnel] = useState<any[]>([])
   const [campaigns, setCampaigns] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
+    setLoading(true)
+    setLoadError(false)
     Promise.all([
-      api('/dashboard/metrics', {}, getToken()!).catch(() => ({ metrics: null })),
-      api('/dashboard/leads-by-service', {}, getToken()!).catch(() => ({ data: [] })),
-      api('/dashboard/leads-by-source', {}, getToken()!).catch(() => ({ data: [] })),
-      api('/dashboard/funnel', {}, getToken()!).catch(() => ({ data: [] })),
-      api('/dashboard/campaigns', {}, getToken()!).catch(() => ({ data: [] })),
+      api('/dashboard/metrics', {}, getToken()!),
+      api('/dashboard/leads-by-service', {}, getToken()!),
+      api('/dashboard/leads-by-source', {}, getToken()!),
+      api('/dashboard/funnel', {}, getToken()!),
+      api('/dashboard/campaigns', {}, getToken()!),
     ]).then(([m, sv, src, f, c]) => {
       setMetrics(m.metrics)
       setByService(sv.data || [])
       setBySource(src.data || [])
       setFunnel(f.data || [])
       setCampaigns(c.data || [])
-    }).finally(() => setLoading(false))
-  }, [])
+    }).catch(() => setLoadError(true)).finally(() => setLoading(false))
+  }, [attempt])
+
+  if (loadError) return (
+    <AppShell title="Relatórios">
+      <div className="card" role="alert">
+        <p>Não foi possível carregar os dados.</p>
+        <button type="button" className="btn btn-primary" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button>
+      </div>
+    </AppShell>
+  )
 
   if (loading || !metrics) return <AppShell title="Relatórios"><Loading /></AppShell>
 

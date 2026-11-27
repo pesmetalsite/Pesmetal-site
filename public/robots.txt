@@ -1,4 +1,4 @@
 ﻿User-agent: *
 Allow: /
 
-Sitemap: https://pesmetal-admin.vercel.app/sitemap.xml
+Sitemap: https://pesmetal.com.br/sitemap.xml

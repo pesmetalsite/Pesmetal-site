@@ -85,7 +85,7 @@ export default function Home() {
         fbclid: p.get('fbclid') || undefined,
         gclid: p.get('gclid') || undefined,
         referrer: document.referrer || undefined,
-        landing_page: window.location.href,
+        landing_page: window.location.origin + window.location.pathname,
         event: 'page_view',
       }),
     }).catch(() => {})
@@ -130,7 +130,7 @@ export default function Home() {
           fbclid: p.get('fbclid') || undefined,
           gclid: p.get('gclid') || undefined,
           referrer: document.referrer || undefined,
-          landing_page: window.location.href,
+          landing_page: window.location.origin + window.location.pathname,
         }),
       })
       if (!r.ok) {
