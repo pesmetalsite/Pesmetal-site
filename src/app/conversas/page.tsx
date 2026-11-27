@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useRealtime } from '@/lib/realtime'
 import AppShell from '@/components/AppShell'
 import { api, getToken, getUser } from '@/lib/api'
 import { MessageSquarePlus, Pencil, RefreshCw, Search, Send, FileText } from 'lucide-react'
@@ -99,6 +100,12 @@ export default function ConversasPage() {
   const loadedOnceRef = useRef(false)
   const filterRef = useRef(filter)
   const searchRef = useRef(search)
+  const refreshList = useRef<() => void>(() => {})
+  const refreshChat = useRef<() => void>(() => {})
+  useRealtime((event) => {
+    refreshList.current()
+    if (event.data?.id === active?.id) refreshChat.current()
+  }, ['conversations'])
   const loadMoreRef = useRef<() => void>(() => {})
 
   useEffect(() => { msgsRef.current = msgs }, [msgs])
@@ -206,22 +213,27 @@ export default function ConversasPage() {
   // polling da lista (reordena por last_message_at)
   useEffect(() => {
     let alive = true
+    let inFlight = false
     const tick = async () => {
       if (!loadedOnceRef.current || document.hidden) return
       if (convsRef.current.length > PAGE) return
-      if (busyRef.current) return
+      if (busyRef.current || inFlight) return
+      const url = loadListUrl(0)
+      inFlight = true
       try {
-        const r = await api(loadListUrl(0), {}, getToken()!)
-        if (!alive) return
+        const r = await api(url, {}, getToken()!)
+        if (!alive || loadListUrl(0) !== url || convsRef.current.length > PAGE) return
         const list = r.conversations || []
         setConvs(list)
         setTotal(r.total || 0)
         setHasMore(!!r.has_more)
         setActive((prev: any) => resolveActive(prev, list, openIdRef))
-      } catch { /* noop */ }
+      } catch { /* mantém a última lista */ }
+      finally { inFlight = false }
     }
-    const iv = setInterval(tick, 8000)
-    return () => { alive = false; clearInterval(iv) }
+    refreshList.current = tick
+    const iv = setInterval(tick, 20000)
+    return () => { alive = false; refreshList.current = () => {}; clearInterval(iv) }
   }, [])
 
   // chat: seed + polling de mensagens da conversa ativa
@@ -250,17 +262,22 @@ export default function ConversasPage() {
       requestAnimationFrame(scrollBottom)
     }).catch(() => {})
 
-    const iv = setInterval(async () => {
-      if (document.hidden || !alive) return
+    let refreshing = false
+    const tick = async () => {
+      if (document.hidden || !alive || refreshing) return
+      refreshing = true
       try {
         const wasPinned = isPinned()
         const beforeLen = msgsRef.current.length
         await mergeLatest()
         if (alive && msgsRef.current.length !== beforeLen && wasPinned) requestAnimationFrame(scrollBottom)
-      } catch { /* noop */ }
-    }, 5000)
+      } catch { /* mantém o histórico carregado */ }
+      finally { refreshing = false }
+    }
+    refreshChat.current = tick
+    const iv = setInterval(tick, 15000)
 
-    return () => { alive = false; clearInterval(iv) }
+    return () => { alive = false; refreshChat.current = () => {}; clearInterval(iv) }
   }, [active?.id])
 
   async function loadMore() {

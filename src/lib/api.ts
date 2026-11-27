@@ -5,7 +5,7 @@ const cache = new Map<string, CacheEntry>();
 const CACHE_TTL = 30_000; // 30s
 
 function cacheKey(path: string): string {
-  return path.split('?')[0];
+  return path;
 }
 
 export async function api(path: string, opts: RequestInit = {}, token?: string) {
@@ -80,11 +80,13 @@ export function getToken(): string | null {
 
 export function setToken(token: string) {
   if (typeof window === 'undefined') return;
+  cache.clear();
   localStorage.setItem('pesmetal_token', token);
 }
 
 export function clearToken() {
   if (typeof window === 'undefined') return;
+  cache.clear();
   localStorage.removeItem('pesmetal_token');
   localStorage.removeItem('pesmetal_user');
 }

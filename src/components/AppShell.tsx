@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
   LayoutDashboard, MessageSquare, KanbanSquare, CalendarDays,
@@ -39,7 +39,7 @@ interface Notification { id: string; title?: string; body?: string; created_at?:
 export default function AppShell({ children, title }: { children: React.ReactNode; title: string }) {
   const router = useRouter()
   const [user, setU] = useState<any>(null)
-  const [pathname, setPathname] = useState('')
+  const pathname = usePathname()
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   // Notificações
@@ -53,7 +53,6 @@ export default function AppShell({ children, title }: { children: React.ReactNod
     const u = getUser(); const t = getToken()
     if (!t || !u) { router.replace('/login'); return }
     setU(u)
-    setPathname(window.location.pathname)
   }, [router])
 
   const fetchNotifications = useCallback(async () => {
@@ -90,6 +89,15 @@ export default function AppShell({ children, title }: { children: React.ReactNod
     return () => document.removeEventListener('mousedown', onClick)
   }, [])
 
+  useEffect(() => {
+    if (!sidebarOpen) return
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSidebarOpen(false)
+    }
+    document.addEventListener('keydown', onEscape)
+    return () => document.removeEventListener('keydown', onEscape)
+  }, [sidebarOpen])
+
   if (!user) return null
 
   const logout = () => { clearToken(); router.replace('/login') }
@@ -113,7 +121,8 @@ export default function AppShell({ children, title }: { children: React.ReactNod
 
   return (
     <div className="app">
-      <aside className={cn('sidebar', sidebarOpen && 'open')}>
+      {sidebarOpen && <button type="button" aria-label="Fechar navegação" className="sidebar-backdrop" onClick={() => setSidebarOpen(false)} />}
+      <aside id="primary-sidebar" className={cn('sidebar', sidebarOpen && 'open')}>
         <div className="logo">
           <div className="badge">P</div>
           <div>
@@ -121,7 +130,7 @@ export default function AppShell({ children, title }: { children: React.ReactNod
             <div className="sub">PAINEL COMERCIAL</div>
           </div>
         </div>
-        <nav className="flex-1 overflow-y-auto">
+        <nav aria-label="Navegação principal" className="flex-1 overflow-y-auto">
           {NAV.map((s) => (
             <div key={s.section}>
               <div className="nav-section">{s.section}</div>
@@ -131,9 +140,9 @@ export default function AppShell({ children, title }: { children: React.ReactNod
                   <Link
                     key={it.path}
                     href={it.path}
-                    prefetch={true}
+                    aria-current={pathname === it.path ? 'page' : undefined}
                     className={cn('nav-item', pathname === it.path && 'active')}
-                    onClick={() => { setPathname(it.path); setSidebarOpen(false) }}
+                    onClick={() => setSidebarOpen(false)}
                   >
                     <Icon className="icon" />
                     {it.label}
@@ -160,6 +169,9 @@ export default function AppShell({ children, title }: { children: React.ReactNod
           <div className="flex items-center gap-3">
             <button
               className="md:hidden w-9 h-9 rounded-md hover:bg-bg-2 flex items-center justify-center"
+              aria-label={sidebarOpen ? 'Fechar navegação' : 'Abrir navegação'}
+              aria-controls="primary-sidebar"
+              aria-expanded={sidebarOpen}
               onClick={() => setSidebarOpen(!sidebarOpen)}
             >
               ☰

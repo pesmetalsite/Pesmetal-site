@@ -55,7 +55,7 @@ export default function ClientesPage() {
   const loadContacts = useCallback(async (background = false) => {
     if (!background) setLoading(true)
     try {
-      const r = await apiCached(`/contacts?limit=200${search ? `&search=${encodeURIComponent(search)}` : ''}`, getToken()!)
+      const r = await apiCached(`/contacts?limit=200${search ? `&search=${encodeURIComponent(search)}` : ''}`, getToken()!, { useRevalidate: false })
       setContacts(r.contacts || [])
     } catch { /* mantém cache/stale */ }
     finally { if (!background) setLoading(false) }
