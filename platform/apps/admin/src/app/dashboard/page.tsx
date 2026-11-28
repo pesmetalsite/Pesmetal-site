@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Users, MessageSquare, TrendingUp, DollarSign, Zap, Target, ArrowUpRight } from 'lucide-react'
 import AppShell from '@/components/AppShell'
+import { MetaAdsDashboard } from '@/components/MetaAds'
 import { Card, Stat, Empty } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { api, getToken } from '@/lib/api'
@@ -79,6 +80,7 @@ export default function DashboardPage() {
 
   return (
     <AppShell title="Dashboard">
+      <MetaAdsDashboard />
       <div className="stats">
         <Stat label="Leads Hoje" value={safeMetrics.leads_today} icon={<Users size={18} />} />
         <Stat label="Leads no Período" value={safeMetrics.leads_period} icon={<TrendingUp size={18} />} />

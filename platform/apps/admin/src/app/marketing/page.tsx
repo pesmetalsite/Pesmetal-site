@@ -23,7 +23,6 @@ const ACCOUNTS = [
   { id: '1106023905351040', name: 'Pes Metal 2026' },
   { id: '818488398991846', name: 'PES metal caldeiraria' },
 ]
-const SOCIO = 'https://socio-app-production-762c.up.railway.app'
 
 export default function MarketingPage() {
   const [report, setReport] = useState<Report | null>(null)
@@ -63,13 +62,13 @@ export default function MarketingPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="card">
           <h2 className="mb-2 text-lg font-semibold">Meta Ads</h2>
-          <p className="mb-4">Use a seção Meta Ads do Sócio para conectar a conta no Windows, analisar campanhas e acessar as operações habilitadas.</p>
+          <p className="mb-4">Conecte o Facebook em Conexões para ver as campanhas no Dashboard. Use os links abaixo para abrir o Gerenciador de Anúncios da conta desejada.</p>
           <ul className="mb-4 grid gap-2">{ACCOUNTS.map(item => (
             <li key={item.id}>
               <a href={`https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${item.id}`} target="_blank" rel="noopener noreferrer">{item.name} · final {item.id.slice(-4)}</a>
             </li>
           ))}</ul>
-          <a className="btn btn-primary" href={SOCIO} target="_blank" rel="noopener noreferrer">Abrir Meta Ads no Sócio</a>
+          <a className="btn btn-primary" href="/conexoes">Conectar Meta Ads</a>
         </section>
         <section className="card">
           <h2 className="mb-2 text-lg font-semibold">Link de campanha para WhatsApp</h2>

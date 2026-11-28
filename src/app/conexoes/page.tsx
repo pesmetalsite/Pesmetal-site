@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import AppShell from '@/components/AppShell'
+import { MetaAdsConnection } from '@/components/MetaAds'
 import { api, getToken } from '@/lib/api'
 import { Wifi, WifiOff, Trash2, Loader2, QrCode, Link2, X, RefreshCw } from 'lucide-react'
 
@@ -123,6 +124,7 @@ export default function ConexoesPage() {
 
   return (
     <AppShell title="Conexões WhatsApp">
+      <MetaAdsConnection />
       <div className="max-w-3xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
