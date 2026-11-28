@@ -1,11 +1,11 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { api, getToken, getUser } from '@/lib/api'
+import { api, getToken } from '@/lib/api'
 
 type Account = { id: string; name: string }
 type Status = { configured: boolean; connected: boolean; accounts: Account[] }
 type Campaign = { id: string; name: string; currency?: string; spend: number; impressions: number; clicks: number; messagingConversations: string | null }
-type Report = { connected: boolean; accounts: Array<Account & { rows: Campaign[]; partial?: boolean; unavailable?: boolean }> }
+type Report = { connected: boolean; availableAccounts?: Account[]; accountListPartial?: boolean; accounts: Array<Account & { rows: Campaign[]; partial?: boolean; unavailable?: boolean }> }
 
 export function MetaAdsConnection() {
   const [status, setStatus] = useState<Status | null>(null)
@@ -15,12 +15,11 @@ export function MetaAdsConnection() {
 
   useEffect(() => {
     const token = getToken()
-    const role = getUser()?.role
-    if (!token || (role !== 'admin' && role !== 'gestor')) return
+    if (!token) return
     setAuthorized(true)
     const result = new URLSearchParams(window.location.search).get('meta')
     if (result === 'connected') setMessage('Conta autorizada. Veja as campanhas no Dashboard.')
-    if (result === 'no-account') setMessage('O Facebook autorizado não tem acesso às contas da Pesmetal.')
+    if (result === 'no-account') setMessage('O Facebook autorizado não tem acesso a nenhuma conta de anúncios.')
     if (result === 'error') setMessage('A autorização do Facebook não foi concluída.')
     api('/meta-ads/status', {}, token).then(setStatus).catch(() => setMessage('Não foi possível consultar a conexão.'))
   }, [])
@@ -48,7 +47,7 @@ export function MetaAdsConnection() {
   return (
     <section className="card mt-4">
       <h2 className="mb-2 text-lg font-semibold">Meta Ads</h2>
-      <p className="mb-3">Autorize sua conta do Facebook para ler as campanhas das contas da Pesmetal no Dashboard.</p>
+      <p className="mb-3">Autorize seu Facebook para ver no Dashboard as campanhas das suas contas de anúncios.</p>
       {status?.connected && <p className="mb-3">Contas autorizadas: {status.accounts.map(item => item.name).join(', ')}.</p>}
       {status && !status.configured && <p className="mb-3" role="status">Aguardando a configuração do aplicativo Meta da Pesmetal.</p>}
       <button type="button" className="btn btn-primary" disabled={busy || !status?.configured} onClick={() => change(status?.connected ? 'disconnect' : 'connect')}>
@@ -66,22 +65,22 @@ function spend(value: number, currency?: string) {
 
 export function MetaAdsDashboard() {
   const [report, setReport] = useState<Report | null>(null)
+  const [account, setAccount] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState(false)
   const [authorized, setAuthorized] = useState(false)
 
   useEffect(() => {
     const token = getToken()
-    const role = getUser()?.role
-    if (!token || (role !== 'admin' && role !== 'gestor')) return
+    if (!token) return
     setAuthorized(true)
     setError(false)
     const request = new AbortController()
-    api('/meta-ads/report', { signal: request.signal }, token)
+    api(account ? '/meta-ads/report?account=' + encodeURIComponent(account) : '/meta-ads/report', { signal: request.signal }, token)
       .then(value => { if (!request.signal.aborted) setReport(value) })
       .catch(() => { if (!request.signal.aborted) setError(true) })
     return () => request.abort()
-  }, [attempt])
+  }, [attempt, account])
 
   if (!authorized) return null
   return (
@@ -90,9 +89,20 @@ export function MetaAdsDashboard() {
         <h2 className="text-lg font-semibold">Campanhas do Meta Ads · últimos 30 dias</h2>
         {report?.connected && <button type="button" className="btn btn-ghost" onClick={() => { setReport(null); setAttempt(value => value + 1) }}>Atualizar dados</button>}
       </div>
+      {report?.connected && (report.availableAccounts?.length ?? 0) > 0 && (
+        <div className="mb-3">
+          <label className="label" htmlFor="dashboard-meta-account">Conta de anúncios</label>
+          <select id="dashboard-meta-account" className="input" value={account || report.accounts[0]?.id || ''}
+            onChange={event => { setReport(null); setAccount(event.target.value) }}>
+            {report.availableAccounts?.map(item => <option value={item.id} key={item.id}>{item.name} · {item.id}</option>)}
+          </select>
+          {report.accountListPartial && <p>A Meta retornou apenas parte das contas.</p>}
+        </div>
+      )}
       {error ? <p role="alert">Não foi possível consultar a Meta. <button type="button" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button></p>
         : !report ? <p role="status">Carregando campanhas…</p>
         : !report.connected ? <a href="/conexoes" className="btn btn-primary">Conectar no painel de Conexões</a>
+        : report.accounts.length === 0 ? <p>Nenhuma conta de anúncios disponível para este Facebook.</p>
         : report.accounts.map(account => (
           <section className="mb-4" key={account.id}>
             <h3 className="mb-2 font-semibold">{account.name}</h3>
