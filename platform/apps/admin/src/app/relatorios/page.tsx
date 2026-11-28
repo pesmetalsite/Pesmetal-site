@@ -15,12 +15,13 @@ export default function RelatoriosPage() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    const signal = AbortSignal.timeout(12000)
     Promise.all([
-      api('/dashboard/metrics', {}, getToken()!).catch(() => ({ metrics: null })),
-      api('/dashboard/leads-by-service', {}, getToken()!).catch(() => ({ data: [] })),
-      api('/dashboard/leads-by-source', {}, getToken()!).catch(() => ({ data: [] })),
-      api('/dashboard/funnel', {}, getToken()!).catch(() => ({ data: [] })),
-      api('/dashboard/campaigns', {}, getToken()!).catch(() => ({ data: [] })),
+      api('/dashboard/metrics', { signal }, getToken()!).catch(() => ({ metrics: null })),
+      api('/dashboard/leads-by-service', { signal }, getToken()!).catch(() => ({ data: [] })),
+      api('/dashboard/leads-by-source', { signal }, getToken()!).catch(() => ({ data: [] })),
+      api('/dashboard/funnel', { signal }, getToken()!).catch(() => ({ data: [] })),
+      api('/dashboard/campaigns', { signal }, getToken()!).catch(() => ({ data: [] })),
     ]).then(([m, sv, src, f, c]) => {
       setMetrics(m.metrics)
       setByService(sv.data || [])
@@ -30,20 +31,21 @@ export default function RelatoriosPage() {
     }).finally(() => setLoading(false))
   }, [])
 
-  if (loading || !metrics) return <AppShell title="Relatórios"><Loading /></AppShell>
+  if (loading) return <AppShell title="Relatórios"><Loading /></AppShell>
 
-  const totalLeads = metrics.leads_period || 0
+  const totalLeads = bySource.reduce((total, source) => total + Number(source.count), 0)
   const maxFunnel = Math.max(...funnel.map((s) => s.count), 1)
 
   return (
     <AppShell title="Relatórios">
-      <div className="stats">
+      {!metrics && <p role="alert" className="card mb-4">Indicadores comerciais temporariamente indisponíveis.</p>}
+      {metrics && <div className="stats">
         <Metric label="Leads no Período" value={metrics.leads_period} />
         <Metric label="Conversão" value={`${metrics.conversion_rate}%`} />
         <Metric label="Negociações" value={metrics.negotiations} />
         <Metric label="Pipeline (R$)" value={formatCurrency(metrics.pipeline_value)} />
         <Metric label="Valor Aprovado (R$)" value={formatCurrency(metrics.won_value)} />
-      </div>
+      </div>}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card title="Leads por serviço" description="Distribuição de leads pelos serviços">

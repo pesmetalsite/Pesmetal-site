@@ -153,7 +153,7 @@ export default function AutomacoesPage() {
                     <Power size={13} /> {isActive ? 'Desativar' : 'Ativar'}
                   </Button>
                   <Button variant="danger" size="sm" onClick={() => remove(a)} disabled={busyId === a.id}>
-                    <Trash2 size={13} /> Excluir
+                    <Trash2 size={13} color="#b91c1c" /> <span style={{ color: '#b91c1c', fontWeight: 600 }}>Excluir</span>
                   </Button>
                 </div>
               </Card>

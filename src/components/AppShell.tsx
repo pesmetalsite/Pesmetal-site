@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
   LayoutDashboard, MessageSquare, KanbanSquare, CalendarDays,
-  Zap, TrendingUp, BarChart3, Link2, Settings, LogOut, Bell, CheckCheck,
+  Zap, BarChart3, Link2, Settings, LogOut, Bell, CheckCheck,
   Users, FileText,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -25,7 +25,6 @@ const NAV = [
   ]},
   { section: 'Gestão', items: [
     { path: '/automacoes', label: 'Automações', icon: Zap },
-    { path: '/marketing', label: 'Marketing', icon: TrendingUp },
     { path: '/relatorios', label: 'Relatórios', icon: BarChart3 },
   ]},
   { section: 'Sistema', items: [

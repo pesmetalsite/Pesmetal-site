@@ -1,9 +1,10 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { CalendarDays, Users, MessageSquare, FileText, RefreshCw, Radio } from 'lucide-react'
+import { CalendarDays, Users, MessageSquare, FileText, Radio } from 'lucide-react'
 import AppShell from '@/components/AppShell'
 import { api, getToken } from '@/lib/api'
 import { useRealtime } from '@/lib/realtime'
+import { AdPerformance } from '@/components/AdPerformance'
 import styles from './overview.module.css'
 
 type Range = { from: string; to: string }
@@ -64,10 +65,9 @@ export default function DashboardPage() {
     const token = getToken()
     if (!token) return
     const request = new AbortController()
-    setLoading(true)
     setError(false)
     const query = new URLSearchParams(range)
-    api(`/dashboard/overview?${query}`, { signal: request.signal }, token)
+    api(`/dashboard/overview?${query}`, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(12000)]) }, token)
       .then(data => { if (!request.signal.aborted) setReport(data) })
       .catch(() => { if (!request.signal.aborted) setError(true) })
       .finally(() => { if (!request.signal.aborted) setLoading(false) })
@@ -76,9 +76,15 @@ export default function DashboardPage() {
 
   useRealtime(() => setRefresh(value => value + 1), ['leads', 'quotes'])
 
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (!document.hidden) setRefresh(value => value + 1) }, 30000)
+    return () => window.clearInterval(timer)
+  }, [])
+
   function choose(id: Period) {
     setPeriod(id)
     if (id === 'custom') { setDraft(range); return }
+    setLoading(true)
     setRange(datesFor(id))
   }
 
@@ -111,9 +117,6 @@ export default function DashboardPage() {
             <h2>Visão comercial</h2>
             <p><CalendarDays size={16} /> {periodLabel}</p>
           </div>
-          <button type="button" onClick={() => setRefresh(value => value + 1)} className={styles.refresh} disabled={loading}>
-            <RefreshCw size={16} /> {loading ? 'Atualizando' : 'Atualizar'}
-          </button>
         </header>
 
         <section className={styles.filters} aria-label="Filtrar dashboard por período">
@@ -122,7 +125,7 @@ export default function DashboardPage() {
               onClick={() => choose(option.id)}>{option.label}</button>)}
           </div>
           {period === 'custom' && (
-            <form className={styles.custom} onSubmit={event => { event.preventDefault(); if (draft.from <= draft.to) setRange(draft) }}>
+            <form className={styles.custom} onSubmit={event => { event.preventDefault(); if (draft.from <= draft.to) { setLoading(true); setRange({ ...draft }) } }}>
               <label>De <input type="date" required value={draft.from} max={draft.to || undefined} onChange={event => setDraft({ ...draft, from: event.target.value })} /></label>
               <label>Até <input type="date" required value={draft.to} min={draft.from || undefined} onChange={event => setDraft({ ...draft, to: event.target.value })} /></label>
               <button className="btn btn-primary" type="submit">Aplicar</button>
@@ -130,7 +133,7 @@ export default function DashboardPage() {
           )}
         </section>
 
-        {error && <p className={styles.error} role="alert">Não foi possível carregar este período. Use Atualizar para tentar novamente.</p>}
+        {error && <p className={styles.error} role="alert">Não foi possível carregar este período. O painel tentará novamente automaticamente.</p>}
 
         <div className={styles.tiles}>
           {tiles.map(({ title, value, detail, icon: Icon, className }) => (
@@ -178,6 +181,7 @@ export default function DashboardPage() {
             </dl>
           </section>
         </div>
+        <AdPerformance from={range.from} to={range.to} sources={loading || error ? [] : report?.sources || []} />
       </div>
     </AppShell>
   )

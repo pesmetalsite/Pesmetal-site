@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import AppShell from '@/components/AppShell'
 import { MetaAdsConnection } from '@/components/MetaAds'
 import { api, getToken } from '@/lib/api'
@@ -24,24 +24,29 @@ export default function ConexoesPage() {
   const [qrData, setQrData] = useState<{ qr?: string; pairingCode?: string } | null>(null)
   const [saved, setSaved] = useState('')
 
+  const fetching = useRef(false)
+  const [loadError, setLoadError] = useState('')
   const load = async () => {
-    setLoading(true)
+    if (fetching.current) return
+    fetching.current = true
     try {
-      const r = await api('/instances', {}, getToken()!) as any
+      const r = await api('/instances', { signal: AbortSignal.timeout(8000) }, getToken()!) as any
       const rows = r.instances || []
       const refreshed = await Promise.all(rows.map(async (instance: Instance) => {
-        if (instance.status === 'connected') return instance
+        if (instance.status !== 'connecting') return instance
         try {
-          const current = await api(`/instances/${instance.id}/status`, {}, getToken()!) as any
+          const current = await api(`/instances/${instance.id}/status`, { signal: AbortSignal.timeout(5000) }, getToken()!) as any
           return current.instance || instance
         } catch { return instance }
       }))
       setInstances(refreshed)
-    } finally { setLoading(false) }
+      setLoadError('')
+    } catch { setLoadError('Não foi possível consultar o WhatsApp.') }
+    finally { fetching.current = false; setLoading(false) }
   }
   useEffect(() => {
     load()
-    const timer = setInterval(load, 5000)
+    const timer = setInterval(load, 10000)
     return () => clearInterval(timer)
   }, [])
 
@@ -123,8 +128,7 @@ export default function ConexoesPage() {
   }
 
   return (
-    <AppShell title="Conexões WhatsApp">
-      <MetaAdsConnection />
+    <AppShell title="Conexões">
       <div className="max-w-3xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
@@ -137,6 +141,7 @@ export default function ConexoesPage() {
           </button>
         </div>
 
+        {loadError && <p role="alert">{loadError}</p>}
         {/* Form simplificado */}
         {showForm && (
           <div className="card mb-6" style={{ border: '1px solid var(--border)' }}>
@@ -308,6 +313,7 @@ export default function ConexoesPage() {
           {saved}
         </div>
       )}
+      <MetaAdsConnection />
     </AppShell>
   )
 }
