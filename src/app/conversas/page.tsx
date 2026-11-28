@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useRealtime } from '@/lib/realtime'
 import AppShell from '@/components/AppShell'
-import { api, getToken, getUser } from '@/lib/api'
+import { API_URL, api, getToken, getUser } from '@/lib/api'
 import { MessageSquarePlus, Pencil, RefreshCw, Search, Send, FileText } from 'lucide-react'
 
 const PAGE = 50
@@ -216,17 +216,21 @@ export default function ConversasPage() {
     let inFlight = false
     const tick = async () => {
       if (!loadedOnceRef.current || document.hidden) return
-      if (convsRef.current.length > PAGE) return
       if (busyRef.current || inFlight) return
       const url = loadListUrl(0)
       inFlight = true
       try {
         const r = await api(url, {}, getToken()!)
-        if (!alive || loadListUrl(0) !== url || convsRef.current.length > PAGE) return
-        const list = r.conversations || []
+        if (!alive || loadListUrl(0) !== url) return
+        const firstPage = r.conversations || []
+        const ids = new Set(firstPage.map((conversation: any) => conversation.id))
+        const previous = convsRef.current
+        const list = previous.length > PAGE
+          ? [...firstPage, ...previous.filter(conversation => !ids.has(conversation.id))].slice(0, r.total ?? previous.length)
+          : firstPage
         setConvs(list)
         setTotal(r.total || 0)
-        setHasMore(!!r.has_more)
+        setHasMore(list.length < (r.total ?? list.length))
         setActive((prev: any) => resolveActive(prev, list, openIdRef))
       } catch { /* mantém a última lista */ }
       finally { inFlight = false }
@@ -287,7 +291,8 @@ export default function ConversasPage() {
     try {
       const off = convsRef.current.length
       const r = await api(loadListUrl(off), {}, getToken()!)
-      const list = convsRef.current.concat(r.conversations || [])
+      const seen = new Set(convsRef.current.map(conversation => conversation.id))
+      const list = convsRef.current.concat((r.conversations || []).filter((conversation: any) => !seen.has(conversation.id)))
       setConvs(list)
       setTotal(r.total || 0)
       setHasMore(!!r.has_more)
@@ -296,6 +301,21 @@ export default function ConversasPage() {
       busyRef.current = false
       setLoadingMore(false)
     }
+  }
+
+  async function downloadAttachment(id: string) {
+    try {
+      const response = await fetch(`${API_URL}/whatsapp/media/${encodeURIComponent(id)}`, {
+        headers: { Authorization: `Bearer ${getToken() || ''}` },
+      })
+      if (!response.ok) throw new Error('Anexo indisponível')
+      const url = URL.createObjectURL(await response.blob())
+      const link = document.createElement('a')
+      link.href = url
+      link.download = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] || 'anexo'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch { alert('Não foi possível baixar o anexo.') }
   }
 
   async function loadOlder() {
@@ -568,7 +588,10 @@ export default function ConversasPage() {
                         <div key={m.id} className={`msg-row ${out ? 'out' : 'in'}`}>
                           <div className={`msg-bubble ${out ? 'out' : 'in'}`}>
                             <div className="msg-author">{msgAuthor(m)}</div>
-                            <div className="msg-content">{m.content || (m.media_url ? '📎 Anexo' : '')}</div>
+                            <div className="msg-content">{m.content || (m.type !== 'text' ? 'Anexo' : '')}
+                            {m.direction === 'incoming' && typeof m.media_url === 'string' && m.media_url.startsWith('/api/media/') && (
+                              <button type="button" className="btn btn-ghost btn-sm" onClick={() => downloadAttachment(m.id)}>Baixar anexo</button>
+                            )}</div>
                             <div className="msg-meta">{hm(m.created_at)}</div>
                           </div>
                         </div>
