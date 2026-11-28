@@ -356,12 +356,25 @@ export default function ConversasPage() {
     setActive(c)
   }
 
+  const sendInFlight = useRef(false)
+  const sendAttempt = useRef<{ conversationId: string; text: string; id: string } | null>(null)
+
   async function send() {
     const text = reply.trim()
-    if (!text || !active?.id || sending) return
+    if (!text || !active?.id || sendInFlight.current) return
+    const conversationId = active.id
+    const previous = sendAttempt.current
+    const attempt = previous?.conversationId === conversationId && previous.text === text
+      ? previous : { conversationId, text, id: crypto.randomUUID() }
+    sendAttempt.current = attempt
+    sendInFlight.current = true
     setSending(true)
     try {
-      await api(`/whatsapp/conversations/${active.id}/messages`, { method: 'POST', body: JSON.stringify({ text }) }, getToken()!)
+      const result = await api(`/whatsapp/conversations/${conversationId}/messages`, {
+        method: 'POST', body: JSON.stringify({ text, client_id: attempt.id }),
+      }, getToken()!)
+      if (result.status !== 'sent') throw new Error('Envio sem confirmação. Confira o histórico da conversa.')
+      sendAttempt.current = null
       setReply('')
       const r = await api(`/whatsapp/conversations/${active.id}/messages?limit=${PAGE}&offset=0&oldest_first=0`, {}, getToken()!)
       const asc = (r.messages || []).slice().reverse()
@@ -378,6 +391,7 @@ export default function ConversasPage() {
     } catch (e: any) {
       alert(e.message || 'Falha ao enviar')
     } finally {
+      sendInFlight.current = false
       setSending(false)
     }
   }
