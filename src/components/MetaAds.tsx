@@ -18,7 +18,7 @@ export function MetaAdsConnection() {
     if (!token) return
     setAuthorized(true)
     const result = new URLSearchParams(window.location.search).get('meta')
-    if (result === 'connected') setMessage('Conta autorizada. Veja as campanhas no Dashboard.')
+    if (result === 'connected') setMessage('Conta autorizada. Você já pode consultar as contas autorizadas.')
     if (result === 'no-account') setMessage('O Facebook autorizado não tem acesso a nenhuma conta de anúncios.')
     if (result === 'error') setMessage('A autorização do Facebook não foi concluída.')
     api('/meta-ads/status', {}, token).then(setStatus).catch(() => setMessage('Não foi possível consultar a conexão.'))
@@ -51,7 +51,7 @@ export function MetaAdsConnection() {
       {status?.connected && <p className="mb-3">Contas autorizadas: {status.accounts.map(item => item.name).join(', ')}.</p>}
       {status && !status.configured && <p className="mb-3" role="status">Aguardando a configuração do aplicativo Meta da Pesmetal.</p>}
       <button type="button" className="btn btn-primary" disabled={busy || !status?.configured} onClick={() => change(status?.connected ? 'disconnect' : 'connect')}>
-        {status?.connected ? 'Desconectar Meta Ads' : 'Conectar Facebook'}
+        {status?.connected ? 'Desconectar Meta Ads' : 'Conectar Meta Ads'}
       </button>
       {message && <p className="mt-2" role="status">{message}</p>}
     </section>
