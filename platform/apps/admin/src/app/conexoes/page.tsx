@@ -50,6 +50,7 @@ export default function ConexoesPage() {
   }, [])
 
   const showSaved = (msg: string) => { setSaved(msg); setTimeout(() => setSaved(''), 2500) }
+  const isConnectedResponse = (r: any) => r?.status === 'connected' || r?.state === 'open' || r?.connected === true
 
   // Com o modal aberto: renova o QR e detecta a conexão sozinho
   useEffect(() => {
@@ -68,7 +69,7 @@ export default function ConexoesPage() {
         }
         const qr = await api(`/instances/${inst.id}/qr`, { method: 'POST' }, getToken()!) as any
         if (!alive) return
-        if (qr.status === 'connected') {
+        if (isConnectedResponse(qr)) {
           showSaved('WhatsApp conectado!')
           setPendingInstance(null); setQrData(null); setQrLoading(false)
           load()
@@ -100,7 +101,7 @@ export default function ConexoesPage() {
       // Gera QR via API
       try {
         const qr = await api(`/instances/${r.id}/qr`, { method: 'POST' }, getToken()!) as any
-        if (qr.status === 'connected') {
+        if (isConnectedResponse(qr)) {
           showSaved('WhatsApp já conectado!')
           load()
           setPendingInstance(null)
@@ -124,7 +125,7 @@ export default function ConexoesPage() {
     setQrData(null)
     try {
       const qr = await api(`/instances/${pendingInstance.id}/qr`, { method: 'POST' }, getToken()!) as any
-      if (qr.status === 'connected') {
+      if (isConnectedResponse(qr)) {
         showSaved('WhatsApp conectado!')
         load()
         setPendingInstance(null)
@@ -235,8 +236,9 @@ export default function ConexoesPage() {
                 ) : qrData?.qr ? (
                   <img src={qrData.qr} alt="QR Code" style={{ width: 220, height: 220 }} />
                 ) : (
-                  <div style={{ padding: 40, color: '#ef4444' }}>
-                    <p style={{ fontSize: 13 }}>Erro ao gerar QR Code</p>
+                  <div style={{ padding: 40, color: '#666' }}>
+                    <Loader2 size={40} className="animate-spin" style={{ color: '#666' }} />
+                    <p style={{ marginTop: 12, fontSize: 13 }}>Aguardando a conexão do WhatsApp…</p>
                   </div>
                 )}
               </div>
