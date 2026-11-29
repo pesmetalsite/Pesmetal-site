@@ -9,7 +9,7 @@ import { DatePicker } from '@/components/ui/DatePicker'
 import { api, getToken, invalidateCache } from '@/lib/api'
 import { useRealtime } from '@/lib/realtime'
 import { cn, formatDate } from '@/lib/utils'
-import { ChevronLeft, ChevronRight, Plus, Pencil, Trash2, X, Save, Calendar, Check, Clock } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Pencil, Trash2, X, Save, Calendar, CalendarDays, Check, Clock } from 'lucide-react'
 
 interface Appointment {
   id: string
@@ -308,37 +308,37 @@ export default function AgendaPage() {
                 <button
                   key={i}
                   className={cn(
-                    'min-h-[92px] border-b border-r border-border text-left align-top p-1.5 transition-colors hover:bg-bg-2/60',
+                    'min-h-[104px] border-b border-r border-border text-left align-top p-1.5 transition-colors hover:bg-bg-2/60 flex flex-col',
                     !c.current && 'bg-bg-0/40 opacity-50',
                     isToday && 'bg-brand-soft/30',
                     isSel && 'ring-2 ring-inset ring-brand',
                   )}
                   onClick={() => { setSelectedDay(c.date); setView('day') }}
                 >
-                  <div className="flex items-center justify-between mb-1">
-                    <div className={cn('w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold', isToday ? 'bg-brand text-white' : 'text-text')}>
-                      {c.day}
-                    </div>
-                    {evs.length > 0 && (
-                      <span
-                        className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-brand/15 text-brand-dark"
-                        title={`${evs.length} compromisso${evs.length > 1 ? 's' : ''}`}
-                      >
-                        {evs.length}
-                      </span>
-                    )}
+                  <div className={cn('w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold mb-1', isToday ? 'bg-brand text-white' : 'text-text')}>
+                    {c.day}
                   </div>
-                  <div className="space-y-0.5">
-                    {evs.slice(0, 3).map(a => (
+                  <div className="space-y-0.5 flex-1">
+                    {evs.slice(0, 2).map(a => (
                       <div key={a.id} className="flex items-center gap-1 rounded px-1 py-0.5 text-[10px] text-white truncate" style={{ background: TYPE_COLOR[a.type] || '#94a3b8' }}>
                         {a.time && <Clock size={9} className="flex-shrink-0" />}
                         <span className="truncate">{a.time ? `${fmtTime(a.time)} — ${a.title}` : a.title}</span>
                       </div>
                     ))}
-                    {evs.length > 3 && (
-                      <div className="text-[10px] text-text-muted px-1">+{evs.length - 3} mais</div>
+                    {evs.length > 2 && (
+                      <div className="text-[10px] text-text-muted px-1">+{evs.length - 2} mais</div>
                     )}
                   </div>
+                  {evs.length > 0 ? (
+                    <div className="mt-1">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 text-brand-dark border border-brand/25 px-2 py-0.5 text-[10px] font-bold">
+                        <CalendarDays size={10} />
+                        {evs.length} compromisso{evs.length > 1 ? 's' : ''}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="mt-1 h-[18px]" />
+                  )}
                 </button>
               )
             })}
