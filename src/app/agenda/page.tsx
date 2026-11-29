@@ -258,6 +258,11 @@ export default function AgendaPage() {
       {/* Toolbar */}
       <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
         <div className="flex items-center gap-2">
+          {view !== 'month' && (
+            <Button variant="ghost" size="sm" onClick={() => setView('month')} aria-label="Voltar para o mês">
+              <ChevronLeft size={16} /> Voltar
+            </Button>
+          )}
           <Button variant="ghost" size="sm" onClick={goToday}>Hoje</Button>
           <Button variant="ghost" size="sm" onClick={navPrev} aria-label="Anterior"><ChevronLeft size={16} /></Button>
           <Button variant="ghost" size="sm" onClick={navNext} aria-label="Próximo"><ChevronRight size={16} /></Button>
@@ -310,8 +315,18 @@ export default function AgendaPage() {
                   )}
                   onClick={() => { setSelectedDay(c.date); setView('day') }}
                 >
-                  <div className={cn('w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold mb-1', isToday ? 'bg-brand text-white' : 'text-text')}>
-                    {c.day}
+                  <div className="flex items-center justify-between mb-1">
+                    <div className={cn('w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold', isToday ? 'bg-brand text-white' : 'text-text')}>
+                      {c.day}
+                    </div>
+                    {evs.length > 0 && (
+                      <span
+                        className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-brand/15 text-brand-dark"
+                        title={`${evs.length} compromisso${evs.length > 1 ? 's' : ''}`}
+                      >
+                        {evs.length}
+                      </span>
+                    )}
                   </div>
                   <div className="space-y-0.5">
                     {evs.slice(0, 3).map(a => (
@@ -321,7 +336,7 @@ export default function AgendaPage() {
                       </div>
                     ))}
                     {evs.length > 3 && (
-                      <div className="text-[10px] text-text-muted px-1">+{evs.length - 3} compromissos</div>
+                      <div className="text-[10px] text-text-muted px-1">+{evs.length - 3} mais</div>
                     )}
                   </div>
                 </button>
@@ -340,7 +355,12 @@ export default function AgendaPage() {
                 className={cn('bg-bg-1 border border-border rounded-xl p-2 min-h-[280px] text-left hover:border-brand/50 transition-colors', isToday && 'ring-1 ring-brand')}
                 onClick={() => { setSelectedDay(wd.date); setView('day') }}
               >
-                <div className={cn('text-xs font-bold mb-2', isToday ? 'text-brand-dark' : 'text-text')}>{wd.label}</div>
+                <div className="flex items-center justify-between mb-2">
+                  <div className={cn('text-xs font-bold', isToday ? 'text-brand-dark' : 'text-text')}>{wd.label}</div>
+                  {evs.length > 0 && (
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-brand/15 text-brand-dark">{evs.length}</span>
+                  )}
+                </div>
                 <div className="space-y-1">
                   {evs.map(a => (
                     <div key={a.id} className="rounded px-1.5 py-1 text-[11px] text-white" style={{ background: TYPE_COLOR[a.type] || '#94a3b8' }}>
@@ -375,7 +395,12 @@ export default function AgendaPage() {
           <div className="lg:col-span-2">
             <Card>
               <div className="flex items-center justify-between mb-3">
-                <h3 className="font-display font-bold">{formatDate(selectedDay)}</h3>
+                <h3 className="font-display font-bold">
+                  {formatDate(selectedDay)}
+                  <span className="ml-2 text-xs font-semibold text-text-dim">
+                    · {selectedEvents.length} compromisso{selectedEvents.length === 1 ? '' : 's'}
+                  </span>
+                </h3>
                 <Button size="sm" variant="ghost" onClick={() => openCreate(selectedDay)}><Plus size={13} /> Adicionar</Button>
               </div>
               {selectedEvents.length === 0 ? (
