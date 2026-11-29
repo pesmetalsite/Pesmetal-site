@@ -493,3 +493,8 @@ h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 700; line-height
   .conv-col-chat { height: calc(100vh - 230px); }
   .conv-col-details { display: none; }
 }
+
+/* inputs numéricos sem o seletor (setinhas) nativo */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }

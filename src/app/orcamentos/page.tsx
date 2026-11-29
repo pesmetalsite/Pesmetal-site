@@ -784,19 +784,6 @@ export default function OrcamentosPage() {
               placeholder="Ex.: 15 dias úteis, 20 dias corridos, a combinar..."
             />
           </div>
-          <div>
-            <label className="block text-[11px] font-semibold uppercase tracking-wide text-text-dim mb-1.5">Status</label>
-            <select
-              className="w-full px-3.5 py-2.5 rounded-md bg-bg-2 border border-border text-sm focus:outline-none focus:border-brand focus:bg-bg-1"
-              value={form.status}
-              onChange={(e) => setForm({ ...form, status: e.target.value })}
-            >
-              <option value="draft">Rascunho</option>
-              <option value="sent">Enviado</option>
-              <option value="accepted">Aceito</option>
-              <option value="expired">Expirado</option>
-            </select>
-          </div>
         </div>
 
         {/* Items */}
