@@ -319,19 +319,8 @@ export default function AgendaPage() {
                   <div className={cn('w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold mb-1', isToday ? 'bg-brand text-white' : 'text-text')}>
                     {c.day}
                   </div>
-                  <div className="space-y-0.5 flex-1">
-                    {evs.slice(0, 2).map(a => (
-                      <div key={a.id} className="flex items-center gap-1 rounded px-1 py-0.5 text-[10px] text-white truncate" style={{ background: TYPE_COLOR[a.type] || '#94a3b8' }}>
-                        {a.time && <Clock size={9} className="flex-shrink-0" />}
-                        <span className="truncate">{a.time ? `${fmtTime(a.time)} — ${a.title}` : a.title}</span>
-                      </div>
-                    ))}
-                    {evs.length > 2 && (
-                      <div className="text-[10px] text-text-muted px-1">+{evs.length - 2} mais</div>
-                    )}
-                  </div>
-                  {evs.length > 0 ? (
-                    <div className="mt-1">
+                  <div className="flex-1 flex items-center justify-center">
+                    {evs.length > 0 && (
                       <span
                         className="inline-flex items-center gap-1 rounded-full bg-brand/10 text-brand-dark border border-brand/25 px-2 py-0.5 text-[10px] font-bold"
                         title={`${evs.length} compromisso${evs.length > 1 ? 's' : ''}`}
@@ -339,10 +328,8 @@ export default function AgendaPage() {
                         <CalendarDays size={10} />
                         {evs.length}
                       </span>
-                    </div>
-                  ) : (
-                    <div className="mt-1 h-[18px]" />
-                  )}
+                    )}
+                  </div>
                 </button>
               )
             })}
