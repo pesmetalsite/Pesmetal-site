@@ -255,6 +255,7 @@ export default function AgendaPage() {
 
   return (
     <AppShell title="Agenda">
+      <div className="h-full flex flex-col min-h-0">
       {/* Toolbar */}
       <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
         <div className="flex items-center gap-2">
@@ -293,13 +294,13 @@ export default function AgendaPage() {
           <span className="w-4 h-4 rounded-full border-2 border-bg-3 border-t-brand animate-spin" /> Carregando agenda...
         </div>
       ) : view === 'month' ? (
-        <div className="bg-bg-1 border border-border rounded-xl overflow-hidden">
+        <div className="bg-bg-1 border border-border rounded-xl overflow-hidden flex-1 min-h-0 flex flex-col">
           <div className="grid grid-cols-7 border-b border-border bg-bg-2">
             {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((w, i) => (
               <div key={i} className="px-2 py-2 text-[11px] font-bold uppercase tracking-wide text-text-dim text-center">{w}</div>
             ))}
           </div>
-          <div className="grid grid-cols-7">
+          <div className="grid grid-cols-7 flex-1 min-h-0 auto-rows-fr">
             {monthCells.map((c, i) => {
               const evs = byDay[c.date] || []
               const isToday = c.date === todayStr
@@ -308,7 +309,7 @@ export default function AgendaPage() {
                 <button
                   key={i}
                   className={cn(
-                    'min-h-[104px] border-b border-r border-border text-left align-top p-1.5 transition-colors hover:bg-bg-2/60 flex flex-col',
+                    'min-h-0 overflow-hidden border-b border-r border-border text-left align-top p-1.5 transition-colors hover:bg-bg-2/60 flex flex-col',
                     !c.current && 'bg-bg-0/40 opacity-50',
                     isToday && 'bg-brand-soft/30',
                     isSel && 'ring-2 ring-inset ring-brand',
@@ -437,6 +438,8 @@ export default function AgendaPage() {
           </div>
         </div>
       )}
+
+      </div>
 
       {/* Modal editor */}
       <Modal open={editorOpen} onClose={() => setEditorOpen(false)} title={editing ? 'Editar compromisso' : 'Novo compromisso'} size="lg">
