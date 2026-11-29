@@ -5,7 +5,7 @@ import Link from 'next/link'
 import {
   LayoutDashboard, MessageSquare, KanbanSquare, CalendarDays,
   Zap, BarChart3, Link2, Settings, LogOut, Bell, CheckCheck,
-  Users, FileText,
+  Users, FileText, GraduationCap,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { api, getToken, getUser, clearToken } from '@/lib/api'
@@ -30,6 +30,7 @@ const NAV = [
   { section: 'Sistema', items: [
     { path: '/conexoes', label: 'Conexões', icon: Link2 },
     { path: '/configuracoes', label: 'Configurações', icon: Settings },
+    { path: '/tutorial', label: 'Tutorial', icon: GraduationCap },
   ]},
 ]
 
