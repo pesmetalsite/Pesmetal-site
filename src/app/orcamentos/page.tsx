@@ -174,7 +174,7 @@ export default function OrcamentosPage() {
   const [creatingContact, setCreatingContact] = useState(false)
 
   const total = useMemo(() => {
-    return items.reduce((sum, it) => sum + (it.unit_price || 0), 0)
+    return items.reduce((sum, it) => sum + (it.quantity || 0) * (it.unit_price || 0), 0)
   }, [items])
 
   useEffect(() => {
@@ -266,7 +266,7 @@ export default function OrcamentosPage() {
       contact_id: q.contact_id || '',
       conversation_id: q.conversation_id || '',
     })
-    setItems(q.items && q.items.length > 0 ? q.items.map(i => ({ ...i, quantity: 1, unit: i.unit || '' })) : [{ description: '', quantity: 1, unit_price: 0, unit: '' }])
+    setItems(q.items && q.items.length > 0 ? q.items.map(i => ({ ...i, quantity: Number(i.quantity) || 1 })) : [{ description: '', quantity: 1, unit_price: 0, unit: '' }])
     if (q.contact_id) {
       setSelectedContact({
         id: q.contact_id, name: q.contact_name, phone: q.contact_phone,
@@ -291,7 +291,7 @@ export default function OrcamentosPage() {
       notes: form.notes || undefined,
       contact_id: form.contact_id || undefined,
       conversation_id: form.conversation_id || undefined,
-      items: items.filter(i => i.description.trim()).map(i => ({ ...i, quantity: 1 })),
+      items: items.filter(i => i.description.trim()),
       amount: total,
     }
   }, [form, items, total])
@@ -807,10 +807,13 @@ export default function OrcamentosPage() {
                 </div>
                 <div className="col-span-3 md:col-span-2">
                   <input
+                    type="number"
+                    min="0"
+                    step="1"
                     className="w-full px-3 py-2 rounded-md bg-bg-2 border border-border text-sm text-center focus:outline-none focus:border-brand focus:bg-bg-1"
-                    placeholder="Un."
-                    value={item.unit || ''}
-                    onChange={(e) => updateItem(idx, { unit: e.target.value })}
+                    placeholder="Qtd"
+                    value={item.quantity}
+                    onChange={(e) => updateItem(idx, { quantity: parseFloat(e.target.value) || 0 })}
                   />
                 </div>
                 <div className="col-span-5 md:col-span-3">
@@ -824,9 +827,9 @@ export default function OrcamentosPage() {
                     onChange={(e) => updateItem(idx, { unit_price: parseFloat(e.target.value) || 0 })}
                   />
                 </div>
-                <div className="col-span-2 md:col-span-2 flex items-center justify-end gap-1">
+                <div className="col-span-4 md:col-span-2 flex items-center justify-end gap-1">
                   <span className="text-xs font-semibold text-text-dim">
-                    {formatCurrency(item.unit_price || 0)}
+                    {formatCurrency((item.quantity || 0) * (item.unit_price || 0))}
                   </span>
                   {items.length > 1 && (
                     <button className="p-1 rounded hover:bg-bg-3 text-text-muted hover:text-danger" onClick={() => removeItem(idx)}>
