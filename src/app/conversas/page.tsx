@@ -1,10 +1,9 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { useRealtime } from '@/lib/realtime'
 import AppShell from '@/components/AppShell'
-import { API_URL, api, getToken, getUser } from '@/lib/api'
-import { MessageSquarePlus, Pencil, RefreshCw, Search, Send, FileText } from 'lucide-react'
+import { api, getToken, getUser, API_URL } from '@/lib/api'
+import { MessageSquarePlus, Pencil, RefreshCw, Search, Send, FileText, Paperclip } from 'lucide-react'
 
 const PAGE = 50
 
@@ -43,6 +42,21 @@ function msgAuthor(m: any) {
   return '🤖 Automação'
 }
 
+/** Converte path relativo de mídia em URL absoluta (mídia fica no backend). */
+function mediaUrl(url: string | null | undefined): string | null {
+  if (!url) return null
+  if (/^https?:\/\//i.test(url)) return url
+  if (url.startsWith('/uploads/')) return `${API_URL}${url}`
+  return url
+}
+
+/** Mídia recebida vai pela rota do WhatsApp no backend, com o JWT na query. */
+function mediaSrc(m: any): string | null {
+  if (!m?.id) return null
+  const t = getToken()
+  return `${API_URL}/whatsapp/media/${encodeURIComponent(m.id)}${t ? `?token=${encodeURIComponent(t)}` : ''}`
+}
+
 function resolveActive(prev: any, list: any[], openIdRef: { current: string | null }): any {
   if (prev && prev._fromLink) return prev
   if (prev && list.some((c: any) => c.id === prev.id)) return prev
@@ -75,7 +89,9 @@ export default function ConversasPage() {
   const [olderBase, setOlderBase] = useState(0)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [reply, setReply] = useState('')
+  const [pendingAttachment, setPendingAttachment] = useState<any>(null)  // {url, mime, file_name, media_type}
   const [sending, setSending] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   // --- utilidades ---------------------------------------------------------
   const [syncing, setSyncing] = useState(false)
@@ -100,12 +116,6 @@ export default function ConversasPage() {
   const loadedOnceRef = useRef(false)
   const filterRef = useRef(filter)
   const searchRef = useRef(search)
-  const refreshList = useRef<() => void>(() => {})
-  const refreshChat = useRef<() => void>(() => {})
-  useRealtime((event) => {
-    refreshList.current()
-    if (event.data?.id === active?.id) refreshChat.current()
-  }, ['conversations'])
   const loadMoreRef = useRef<() => void>(() => {})
 
   useEffect(() => { msgsRef.current = msgs }, [msgs])
@@ -213,31 +223,22 @@ export default function ConversasPage() {
   // polling da lista (reordena por last_message_at)
   useEffect(() => {
     let alive = true
-    let inFlight = false
     const tick = async () => {
       if (!loadedOnceRef.current || document.hidden) return
-      if (busyRef.current || inFlight) return
-      const url = loadListUrl(0)
-      inFlight = true
+      if (convsRef.current.length > PAGE) return
+      if (busyRef.current) return
       try {
-        const r = await api(url, {}, getToken()!)
-        if (!alive || loadListUrl(0) !== url) return
-        const firstPage = r.conversations || []
-        const ids = new Set(firstPage.map((conversation: any) => conversation.id))
-        const previous = convsRef.current
-        const list = previous.length > PAGE
-          ? [...firstPage, ...previous.filter(conversation => !ids.has(conversation.id))].slice(0, r.total ?? previous.length)
-          : firstPage
+        const r = await api(loadListUrl(0), {}, getToken()!)
+        if (!alive) return
+        const list = r.conversations || []
         setConvs(list)
         setTotal(r.total || 0)
-        setHasMore(list.length < (r.total ?? list.length))
+        setHasMore(!!r.has_more)
         setActive((prev: any) => resolveActive(prev, list, openIdRef))
-      } catch { /* mantém a última lista */ }
-      finally { inFlight = false }
+      } catch { /* noop */ }
     }
-    refreshList.current = tick
-    const iv = setInterval(tick, 20000)
-    return () => { alive = false; refreshList.current = () => {}; clearInterval(iv) }
+    const iv = setInterval(tick, 8000)
+    return () => { alive = false; clearInterval(iv) }
   }, [])
 
   // chat: seed + polling de mensagens da conversa ativa
@@ -266,22 +267,17 @@ export default function ConversasPage() {
       requestAnimationFrame(scrollBottom)
     }).catch(() => {})
 
-    let refreshing = false
-    const tick = async () => {
-      if (document.hidden || !alive || refreshing) return
-      refreshing = true
+    const iv = setInterval(async () => {
+      if (document.hidden || !alive) return
       try {
         const wasPinned = isPinned()
         const beforeLen = msgsRef.current.length
         await mergeLatest()
         if (alive && msgsRef.current.length !== beforeLen && wasPinned) requestAnimationFrame(scrollBottom)
-      } catch { /* mantém o histórico carregado */ }
-      finally { refreshing = false }
-    }
-    refreshChat.current = tick
-    const iv = setInterval(tick, 15000)
+      } catch { /* noop */ }
+    }, 5000)
 
-    return () => { alive = false; refreshChat.current = () => {}; clearInterval(iv) }
+    return () => { alive = false; clearInterval(iv) }
   }, [active?.id])
 
   async function loadMore() {
@@ -291,8 +287,7 @@ export default function ConversasPage() {
     try {
       const off = convsRef.current.length
       const r = await api(loadListUrl(off), {}, getToken()!)
-      const seen = new Set(convsRef.current.map(conversation => conversation.id))
-      const list = convsRef.current.concat((r.conversations || []).filter((conversation: any) => !seen.has(conversation.id)))
+      const list = convsRef.current.concat(r.conversations || [])
       setConvs(list)
       setTotal(r.total || 0)
       setHasMore(!!r.has_more)
@@ -301,21 +296,6 @@ export default function ConversasPage() {
       busyRef.current = false
       setLoadingMore(false)
     }
-  }
-
-  async function downloadAttachment(id: string) {
-    try {
-      const response = await fetch(`${API_URL}/whatsapp/media/${encodeURIComponent(id)}`, {
-        headers: { Authorization: `Bearer ${getToken() || ''}` },
-      })
-      if (!response.ok) throw new Error('Anexo indisponível')
-      const url = URL.createObjectURL(await response.blob())
-      const link = document.createElement('a')
-      link.href = url
-      link.download = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] || 'anexo'
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
-    } catch { alert('Não foi possível baixar o anexo.') }
   }
 
   async function loadOlder() {
@@ -356,43 +336,146 @@ export default function ConversasPage() {
     setActive(c)
   }
 
-  const sendInFlight = useRef(false)
-  const sendAttempt = useRef<{ conversationId: string; text: string; id: string } | null>(null)
+  async function downloadAttachment(id: string) {
+    try {
+      const response = await fetch(`${API_URL}/whatsapp/media/${encodeURIComponent(id)}`, {
+        headers: { Authorization: `Bearer ${getToken() || ''}` },
+      })
+      if (!response.ok) throw new Error('Anexo indisponível')
+      const blob = await response.blob()
+      const objectUrl = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = objectUrl
+      link.download = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] || 'anexo'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+    } catch {
+      alert('Não foi possível baixar o anexo.')
+    }
+  }
 
   async function send() {
     const text = reply.trim()
-    if (!text || !active?.id || sendInFlight.current) return
-    const conversationId = active.id
-    const previous = sendAttempt.current
-    const attempt = previous?.conversationId === conversationId && previous.text === text
-      ? previous : { conversationId, text, id: crypto.randomUUID() }
-    sendAttempt.current = attempt
-    sendInFlight.current = true
+    const hasMedia = !!pendingAttachment
+    if ((!text && !hasMedia) || !active?.id || sending) return
     setSending(true)
+
+    // Gera client_id para reconciliação
+    const client_id = `c_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+
+    // === ENVIO OTIMISTA: cria mensagem local IMEDIATAMENTE ===
+    const optimisticMsg = {
+      id: client_id,
+      client_id,
+      conversation_id: active.id,
+      direction: 'outgoing',
+      type: hasMedia ? pendingAttachment.media_type : 'text',
+      content: text || '',
+      media_url: hasMedia ? pendingAttachment.url : null,
+      media_mime: hasMedia ? pendingAttachment.mime : null,
+      file_name: hasMedia ? pendingAttachment.file_name : null,
+      status: 'pending',
+      sent_by_user_id: getUser()?.id,
+      created_at: new Date().toISOString(),
+      _optimistic: true,
+    }
+    const wasPinned = isPinned()
+    commitMsgs([...msgsRef.current, optimisticMsg])
+    setReply('')
+    setPendingAttachment(null)
+    requestAnimationFrame(scrollBottom)
+
     try {
-      const result = await api(`/whatsapp/conversations/${conversationId}/messages`, {
-        method: 'POST', body: JSON.stringify({ text, client_id: attempt.id }),
-      }, getToken()!)
-      if (result.status !== 'sent') throw new Error('Envio sem confirmação. Confira o histórico da conversa.')
-      sendAttempt.current = null
-      setReply('')
-      const r = await api(`/whatsapp/conversations/${active.id}/messages?limit=${PAGE}&offset=0&oldest_first=0`, {}, getToken()!)
-      const asc = (r.messages || []).slice().reverse()
-      const map = new Map(msgsRef.current.map((m: any) => [m.id, m]))
-      asc.forEach((m: any) => map.set(m.id, m))
-      commitMsgs(Array.from(map.values()).sort(byTime))
+      const body: any = { client_id }
+      if (text) body.text = text
+      if (hasMedia) {
+        body.media_url = pendingAttachment.url
+        body.media_mime = pendingAttachment.mime
+        body.media_type = pendingAttachment.media_type
+        body.file_name = pendingAttachment.file_name
+      }
+      const res: any = await api(`/whatsapp/conversations/${active.id}/messages`, { method: 'POST', body: JSON.stringify(body) }, getToken()!)
+
+      // === Reconciliação: substitui mensagem otimista pela real ===
+      const realId = res.id || res.client_id
+      const merged = msgsRef.current.map((m: any) =>
+        m.client_id === client_id ? { ...m, id: realId, status: 'sent', _optimistic: false } : m
+      )
+      // Se a resposta veio com deduplicated (já existia), apenas atualiza
+      if (res.deduplicated) {
+        commitMsgs(merged)
+      } else {
+        commitMsgs(merged)
+      }
+
       const now = new Date().toISOString()
       setConvs((prev: any[]) => {
         const others = prev.filter((c: any) => c.id !== active.id)
         return [{ ...active, last_message_at: now, unread_count: 0 }, ...others]
       })
       setActive((a: any) => a ? { ...a, last_message_at: now, unread_count: 0 } : a)
-      requestAnimationFrame(scrollBottom)
     } catch (e: any) {
-      alert(e.message || 'Falha ao enviar')
+      // Marca como failed (não some)
+      const merged = msgsRef.current.map((m: any) =>
+        m.client_id === client_id ? { ...m, status: 'failed', error: e.message } : m
+      )
+      commitMsgs(merged)
     } finally {
-      sendInFlight.current = false
       setSending(false)
+      requestAnimationFrame(scrollBottom)
+    }
+  }
+
+  /** Reenvia mensagem que falhou. */
+  async function retryMessage(msg: any) {
+    if (!msg.client_id || !active?.id) return
+    // Marca como pending de novo
+    const merged = msgsRef.current.map((m: any) =>
+      m.client_id === msg.client_id ? { ...m, status: 'pending', error: undefined } : m
+    )
+    commitMsgs(merged)
+    try {
+      const body: any = { client_id: msg.client_id }
+      if (msg.content) body.text = msg.content
+      if (msg.media_url) {
+        body.media_url = msg.media_url
+        body.media_mime = msg.media_mime
+        body.media_type = msg.type
+        body.file_name = msg.file_name
+      }
+      const res: any = await api(`/whatsapp/conversations/${active.id}/messages`, { method: 'POST', body: JSON.stringify(body) }, getToken()!)
+      const realId = res.id || res.client_id
+      const merged2 = msgsRef.current.map((m: any) =>
+        m.client_id === msg.client_id ? { ...m, id: realId, status: 'sent', error: undefined } : m
+      )
+      commitMsgs(merged2)
+    } catch (e: any) {
+      const merged = msgsRef.current.map((m: any) =>
+        m.client_id === msg.client_id ? { ...m, status: 'failed', error: e.message } : m
+      )
+      commitMsgs(merged)
+    }
+  }
+
+  async function handleFileAttach(file: File) {
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const res: any = await fetch(`${API_URL}/upload/media`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${getToken()}` },
+        body: fd,
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Erro no upload')
+      const mt = (data.mime || '').toLowerCase()
+      let media_type: 'image' | 'audio' | 'video' | 'document' = 'document'
+      if (mt.startsWith('image/')) media_type = 'image'
+      else if (mt.startsWith('audio/')) media_type = 'audio'
+      else if (mt.startsWith('video/')) media_type = 'video'
+      setPendingAttachment({ url: data.url, mime: data.mime, file_name: data.filename, media_type })
+    } catch (e: any) {
+      alert(e.message || 'Erro no upload')
     }
   }
 
@@ -518,6 +601,15 @@ export default function ConversasPage() {
                     <div className="conv-item-sub">
                       {c.last_message ? (c.last_message.length > 80 ? c.last_message.slice(0, 80) + '…' : c.last_message) : (c.contact_phone || c.contact_company || 'Sem mensagens')}
                     </div>
+                    {(c.contact_tags || c.campaign || c.utm_source) && (
+                      <div className="conv-item-tags">
+                        {c.contact_tags && c.contact_tags.split(/[;,]/).filter(Boolean).slice(0, 3).map((t: string, i: number) => (
+                          <span key={i} className="conv-tag">{t.trim()}</span>
+                        ))}
+                        {c.campaign && <span className="conv-tag conv-tag-meta">📊 {c.campaign}</span>}
+                        {c.utm_source && c.utm_source.toLowerCase().includes('facebook') && <span className="conv-tag conv-tag-fb">Meta Ads</span>}
+                      </div>
+                    )}
                     <div className="conv-item-row2">
                       <span className="conv-item-ctx">
                         {c.stage_name || 'Sem etapa'} {badgeLabel(c) ? `· ${badgeLabel(c)} ${c.automation_status || ''}` : ''}
@@ -598,15 +690,54 @@ export default function ConversasPage() {
                   ) : (
                     msgs.map((m: any) => {
                       const out = m.direction === 'outgoing'
+                      const isPending = m.status === 'pending'
+                      const isFailed = m.status === 'failed'
+                      const isMedia = !!m.media_url
+                      const mt = m.media_mime || ''
+                      const isImage = m.type === 'image' || mt.startsWith('image/')
+                      const isAudio = m.type === 'audio' || mt.startsWith('audio/')
+                      const isVideo = m.type === 'video' || mt.startsWith('video/')
+                      const isDoc = m.type === 'document'
                       return (
-                        <div key={m.id} className={`msg-row ${out ? 'out' : 'in'}`}>
-                          <div className={`msg-bubble ${out ? 'out' : 'in'}`}>
+                        <div key={m.id || m.client_id} className={`msg-row ${out ? 'out' : 'in'}`}>
+                          <div className={`msg-bubble ${out ? 'out' : 'in'} ${isPending ? 'msg-pending' : ''} ${isFailed ? 'msg-failed' : ''}`}>
                             <div className="msg-author">{msgAuthor(m)}</div>
-                            <div className="msg-content">{m.content || (m.type !== 'text' ? 'Anexo' : '')}
-                            {m.direction === 'incoming' && typeof m.media_url === 'string' && m.media_url.startsWith('/api/media/') && (
-                              <button type="button" className="btn btn-ghost btn-sm" onClick={() => downloadAttachment(m.id)}>Baixar anexo</button>
-                            )}</div>
-                            <div className="msg-meta">{hm(m.created_at)}</div>
+                            {isImage && m.media_url && (
+                              <img className="msg-media-preview" src={mediaSrc(m) || ''} alt="" loading="lazy" />
+                            )}
+                            {isVideo && m.media_url && (
+                              <button type="button" className="btn btn-ghost btn-sm" onClick={() => downloadAttachment(m.id)}>
+                                ⬇ Baixar vídeo
+                              </button>
+                            )}
+                            {isAudio && m.media_url && (
+                              <audio className="msg-media-audio" src={mediaSrc(m) || ''} controls preload="metadata" />
+                            )}
+                            {isDoc && m.media_url && (
+                              <button type="button" className="msg-media-doc" onClick={() => downloadAttachment(m.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+                                <FileText size={14} />
+                                {m.file_name || m.media_url.split('/').pop() || 'Documento'}
+                              </button>
+                            )}
+                            {!isMedia && m.content && (
+                              <div className="msg-content">{m.content}</div>
+                            )}
+                            {isMedia && m.content && (
+                              <div className="msg-content">{m.content}</div>
+                            )}
+                            <div className="msg-meta">
+                              {hm(m.created_at)}
+                              {out && isPending && <span className="msg-status">⏳</span>}
+                              {out && m.status === 'sent' && <span className="msg-status">✓</span>}
+                              {out && m.status === 'delivered' && <span className="msg-status">✓✓</span>}
+                              {out && isFailed && (
+                                <button
+                                  className="msg-retry-btn"
+                                  onClick={() => retryMessage(m)}
+                                  type="button"
+                                >Tentar novamente</button>
+                              )}
+                            </div>
                           </div>
                         </div>
                       )
@@ -617,14 +748,56 @@ export default function ConversasPage() {
 
               <div className="conv-composer">
                 <input
-                  className="input"
-                  value={reply}
-                  onChange={(e) => setReply(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
-                  placeholder="Digite uma mensagem..."
-                  disabled={sending}
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*,audio/*,video/*,.pdf,.doc,.docx"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) handleFileAttach(f)
+                    if (fileInputRef.current) fileInputRef.current.value = ''
+                  }}
                 />
-                <button className="btn btn-primary" onClick={send} disabled={sending || !reply.trim()}>
+                <button
+                  type="button"
+                  className="conv-composer-attach"
+                  title="Anexar mídia"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={sending}
+                >
+                  <Paperclip size={16} />
+                </button>
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  {pendingAttachment && (
+                    <div className="conv-composer-preview">
+                      {pendingAttachment.media_type === 'image' ? (
+                        <img src={mediaUrl(pendingAttachment.url) || ''} alt="" />
+                      ) : (
+                        <Paperclip size={14} />
+                      )}
+                      <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {pendingAttachment.file_name || 'Anexo'}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-icon"
+                        onClick={() => setPendingAttachment(null)}
+                        style={{ background: 'transparent', border: 0, color: 'var(--text-dim)', cursor: 'pointer' }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  )}
+                  <input
+                    className="input"
+                    value={reply}
+                    onChange={(e) => setReply(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
+                    placeholder={pendingAttachment ? 'Legenda (opcional)...' : 'Digite uma mensagem...'}
+                    disabled={sending}
+                  />
+                </div>
+                <button className="btn btn-primary" onClick={send} disabled={sending || (!reply.trim() && !pendingAttachment)}>
                   <Send size={15} />
                 </button>
               </div>
@@ -647,6 +820,32 @@ export default function ConversasPage() {
                 <Row label="Lead" value={active.lead_name} />
                 <Row label="Etapa" value={active.stage_name} />
                 <Row label="Origem" value="WhatsApp" />
+                {(active.campaign || active.utm_campaign || active.fbclid || (active.utm_source && /facebook|fb|instagram|meta/i.test(active.utm_source))) && (
+                  <div className="conv-detail-row">
+                    <div className="label">Campanha</div>
+                    <div className="conv-detail-val">
+                      {active.campaign && <div className="conv-campaign-line"><strong>📊 {active.campaign}</strong></div>}
+                      {active.lead_source && <div className="conv-campaign-line">Origem: <span className="conv-source-pill">{active.lead_source}</span></div>}
+                      {active.utm_source && <div className="conv-campaign-line">UTM Source: <code>{active.utm_source}</code></div>}
+                      {active.utm_medium && <div className="conv-campaign-line">UTM Medium: <code>{active.utm_medium}</code></div>}
+                      {active.utm_campaign && <div className="conv-campaign-line">UTM Campaign: <code>{active.utm_campaign}</code></div>}
+                      {active.utm_content && <div className="conv-campaign-line">UTM Content: <code>{active.utm_content}</code></div>}
+                      {active.adset && <div className="conv-campaign-line">AdSet: <code>{active.adset}</code></div>}
+                      {active.ad_name && <div className="conv-campaign-line">Anúncio: <code>{active.ad_name}</code></div>}
+                      {active.fbclid && <div className="conv-campaign-line">📘 <strong>Meta Pixel Click ID:</strong> <code className="conv-fbclid">{active.fbclid}</code></div>}
+                    </div>
+                  </div>
+                )}
+                {active.contact_tags && (
+                  <div className="conv-detail-row">
+                    <div className="label">Tags</div>
+                    <div className="conv-detail-val conv-tags-display">
+                      {active.contact_tags.split(/[;,]/).filter(Boolean).map((t: string, i: number) => (
+                        <span key={i} className="conv-tag">{t.trim()}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <Row label="Status" value={STATUS_LABEL[active.status] || active.status} />
                 <Row label="Automação" value={active.automation_status} />
                 <Row label="Responsável" value={active.assigned_user_id || '—'} />

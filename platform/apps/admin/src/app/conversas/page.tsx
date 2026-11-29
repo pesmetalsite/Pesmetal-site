@@ -50,6 +50,13 @@ function mediaUrl(url: string | null | undefined): string | null {
   return url
 }
 
+/** Mídia recebida vai pela rota do WhatsApp no backend, com o JWT na query. */
+function mediaSrc(m: any): string | null {
+  if (!m?.id) return null
+  const t = getToken()
+  return `${API_URL}/whatsapp/media/${encodeURIComponent(m.id)}${t ? `?token=${encodeURIComponent(t)}` : ''}`
+}
+
 function resolveActive(prev: any, list: any[], openIdRef: { current: string | null }): any {
   if (prev && prev._fromLink) return prev
   if (prev && list.some((c: any) => c.id === prev.id)) return prev
@@ -327,6 +334,24 @@ export default function ConversasPage() {
   function openConversation(c: any) {
     setConvs((prev: any[]) => prev.map((x: any) => x.id === c.id ? { ...x, unread_count: 0 } : x))
     setActive(c)
+  }
+
+  async function downloadAttachment(id: string) {
+    try {
+      const response = await fetch(`${API_URL}/whatsapp/media/${encodeURIComponent(id)}`, {
+        headers: { Authorization: `Bearer ${getToken() || ''}` },
+      })
+      if (!response.ok) throw new Error('Anexo indisponível')
+      const blob = await response.blob()
+      const objectUrl = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = objectUrl
+      link.download = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] || 'anexo'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+    } catch {
+      alert('Não foi possível baixar o anexo.')
+    }
   }
 
   async function send() {
@@ -678,19 +703,21 @@ export default function ConversasPage() {
                           <div className={`msg-bubble ${out ? 'out' : 'in'} ${isPending ? 'msg-pending' : ''} ${isFailed ? 'msg-failed' : ''}`}>
                             <div className="msg-author">{msgAuthor(m)}</div>
                             {isImage && m.media_url && (
-                              <img className="msg-media-preview" src={mediaUrl(m.media_url) || ''} alt="" loading="lazy" />
+                              <img className="msg-media-preview" src={mediaSrc(m) || ''} alt="" loading="lazy" />
                             )}
                             {isVideo && m.media_url && (
-                              <video className="msg-media-video" src={mediaUrl(m.media_url) || ''} controls preload="metadata" />
+                              <button type="button" className="btn btn-ghost btn-sm" onClick={() => downloadAttachment(m.id)}>
+                                ⬇ Baixar vídeo
+                              </button>
                             )}
                             {isAudio && m.media_url && (
-                              <audio className="msg-media-audio" src={mediaUrl(m.media_url) || ''} controls preload="metadata" />
+                              <audio className="msg-media-audio" src={mediaSrc(m) || ''} controls preload="metadata" />
                             )}
                             {isDoc && m.media_url && (
-                              <a className="msg-media-doc" href={mediaUrl(m.media_url) || ''} target="_blank" rel="noreferrer">
+                              <button type="button" className="msg-media-doc" onClick={() => downloadAttachment(m.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
                                 <FileText size={14} />
                                 {m.file_name || m.media_url.split('/').pop() || 'Documento'}
-                              </a>
+                              </button>
                             )}
                             {!isMedia && m.content && (
                               <div className="msg-content">{m.content}</div>
