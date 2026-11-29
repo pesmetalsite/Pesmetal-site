@@ -58,6 +58,11 @@ interface Quote {
   contact_company?: string
   contact_document?: string
   conversation_id?: string
+  payment_method?: string | null
+  installments?: number | null
+  discount_type?: string | null
+  discount_value?: number | null
+  discount_label?: string | null
   address_line?: string | null
   address_neighborhood?: string | null
   address_city?: string | null
@@ -154,6 +159,11 @@ export default function OrcamentosPage() {
     notes: '',
     contact_id: '',
     conversation_id: '',
+    payment_method: '',
+    installments: 1,
+    discount_type: '',
+    discount_value: 0,
+    discount_label: '',
   })
   const [items, setItems] = useState<QuoteItem[]>([
     { description: '', quantity: 1, unit_price: 0, unit: '' },
@@ -173,9 +183,16 @@ export default function OrcamentosPage() {
   })
   const [creatingContact, setCreatingContact] = useState(false)
 
-  const total = useMemo(() => {
+  const subtotal = useMemo(() => {
     return items.reduce((sum, it) => sum + (it.quantity || 0) * (it.unit_price || 0), 0)
   }, [items])
+  const discountAmount = useMemo(() => {
+    const v = Math.max(0, Number(form.discount_value) || 0)
+    if (form.discount_type === 'percent') return Math.min(subtotal, subtotal * (Math.min(100, v) / 100))
+    if (form.discount_type === 'fixed') return Math.min(subtotal, v)
+    return 0
+  }, [subtotal, form.discount_type, form.discount_value])
+  const total = Math.max(0, subtotal - discountAmount)
 
   useEffect(() => {
     const t = setTimeout(() => setSearch(searchInput.trim()), 400)
@@ -233,6 +250,11 @@ export default function OrcamentosPage() {
       notes: '',
       contact_id: params?.get('contact_id') || '',
       conversation_id: params?.get('conversation_id') || '',
+      payment_method: '',
+      installments: 1,
+      discount_type: '',
+      discount_value: 0,
+      discount_label: '',
     })
     setItems([{ description: '', quantity: 1, unit_price: 0, unit: '' }])
     if (params?.get('contact_id')) {
@@ -265,6 +287,11 @@ export default function OrcamentosPage() {
       notes: q.notes || '',
       contact_id: q.contact_id || '',
       conversation_id: q.conversation_id || '',
+      payment_method: q.payment_method || '',
+      installments: Number(q.installments) || 1,
+      discount_type: q.discount_type || '',
+      discount_value: Number(q.discount_value) || 0,
+      discount_label: q.discount_label || '',
     })
     setItems(q.items && q.items.length > 0 ? q.items.map(i => ({ ...i, quantity: Number(i.quantity) || 1 })) : [{ description: '', quantity: 1, unit_price: 0, unit: '' }])
     if (q.contact_id) {
@@ -293,6 +320,11 @@ export default function OrcamentosPage() {
       conversation_id: form.conversation_id || undefined,
       items: items.filter(i => i.description.trim()),
       amount: total,
+      payment_method: form.payment_method || null,
+      installments: form.payment_method === 'card' ? Number(form.installments) || 1 : (form.payment_method ? 1 : null),
+      discount_type: form.discount_type || null,
+      discount_value: form.discount_type ? Number(form.discount_value) || 0 : null,
+      discount_label: form.discount_type ? (form.discount_label || null) : null,
     }
   }, [form, items, total])
 
@@ -784,6 +816,75 @@ export default function OrcamentosPage() {
               placeholder="Ex.: 15 dias úteis, 20 dias corridos, a combinar..."
             />
           </div>
+
+          <div className="md:col-span-2 border-t border-border pt-4">
+            <h3 className="font-display font-bold text-sm mb-3">Pagamento e desconto</h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-text-dim mb-1.5">Forma de pagamento</label>
+                <select
+                  className="w-full px-3.5 py-2.5 rounded-md bg-bg-2 border border-border text-sm focus:outline-none focus:border-brand focus:bg-bg-1"
+                  value={form.payment_method}
+                  onChange={(e) => setForm({ ...form, payment_method: e.target.value })}
+                >
+                  <option value="">A combinar</option>
+                  <option value="pix">Pix (à vista)</option>
+                  <option value="card">Cartão de crédito</option>
+                  <option value="boleto">Boleto (à vista)</option>
+                </select>
+              </div>
+              {form.payment_method === 'card' && (
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wide text-text-dim mb-1.5">Parcelas</label>
+                  <select
+                    className="w-full px-3.5 py-2.5 rounded-md bg-bg-2 border border-border text-sm focus:outline-none focus:border-brand focus:bg-bg-1"
+                    value={form.installments}
+                    onChange={(e) => setForm({ ...form, installments: Number(e.target.value) })}
+                  >
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>{n}x{n > 1 ? ` de ${formatCurrency(total / n)}` : ' (à vista)'}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-text-dim mb-1.5">Desconto</label>
+                <div className="flex gap-2">
+                  <select
+                    className="flex-1 px-3.5 py-2.5 rounded-md bg-bg-2 border border-border text-sm focus:outline-none focus:border-brand focus:bg-bg-1"
+                    value={form.discount_type}
+                    onChange={(e) => setForm({ ...form, discount_type: e.target.value, discount_value: 0 })}
+                  >
+                    <option value="">Sem desconto</option>
+                    <option value="percent">Porcentagem (%)</option>
+                    <option value="fixed">Valor fixo (R$)</option>
+                  </select>
+                  {form.discount_type && (
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      className="w-28 px-3 py-2.5 rounded-md bg-bg-2 border border-border text-sm text-right focus:outline-none focus:border-brand focus:bg-bg-1"
+                      placeholder={form.discount_type === 'percent' ? '%' : 'R$'}
+                      value={form.discount_value}
+                      onChange={(e) => setForm({ ...form, discount_value: parseFloat(e.target.value) || 0 })}
+                    />
+                  )}
+                </div>
+              </div>
+              {form.discount_type && (
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wide text-text-dim mb-1.5">Nome do desconto</label>
+                  <input
+                    className="w-full px-3.5 py-2.5 rounded-md bg-bg-2 border border-border text-sm focus:outline-none focus:border-brand focus:bg-bg-1"
+                    placeholder="Ex.: Pagamento à vista"
+                    value={form.discount_label}
+                    onChange={(e) => setForm({ ...form, discount_label: e.target.value })}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Items */}
@@ -841,7 +942,13 @@ export default function OrcamentosPage() {
             ))}
           </div>
           <div className="flex justify-end mt-3 pt-3 border-t border-border">
-            <div className="text-right">
+            <div className="text-right space-y-1">
+              <div className="text-xs text-text-dim">Subtotal: <strong className="text-text">{formatCurrency(subtotal)}</strong></div>
+              {discountAmount > 0 && (
+                <div className="text-xs text-danger">
+                  Desconto{form.discount_label ? ` (${form.discount_label})` : form.discount_type === 'percent' ? ` (${form.discount_value}%)` : ''}: -{formatCurrency(discountAmount)}
+                </div>
+              )}
               <div className="text-[11px] text-text-dim uppercase tracking-wide font-semibold">Total</div>
               <div className="font-display font-bold text-2xl text-brand-dark">{formatCurrency(total)}</div>
             </div>
