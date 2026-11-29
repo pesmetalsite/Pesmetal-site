@@ -33,7 +33,6 @@ export default function ConexoesPage() {
       const r = await api('/instances', { signal: AbortSignal.timeout(8000) }, getToken()!) as any
       const rows = r.instances || []
       const refreshed = await Promise.all(rows.map(async (instance: Instance) => {
-        if (instance.status !== 'connecting') return instance
         try {
           const current = await api(`/instances/${instance.id}/status`, { signal: AbortSignal.timeout(5000) }, getToken()!) as any
           return current.instance || instance
@@ -51,6 +50,37 @@ export default function ConexoesPage() {
   }, [])
 
   const showSaved = (msg: string) => { setSaved(msg); setTimeout(() => setSaved(''), 2500) }
+
+  // Com o modal aberto: renova o QR e detecta a conexão sozinho
+  useEffect(() => {
+    if (!pendingInstance) return
+    const inst = pendingInstance
+    let alive = true
+    const tick = async () => {
+      try {
+        const s = await api(`/instances/${inst.id}/status`, { signal: AbortSignal.timeout(5000) }, getToken()!) as any
+        if (!alive) return
+        if (s?.instance?.status === 'connected') {
+          showSaved('WhatsApp conectado!')
+          setPendingInstance(null); setQrData(null); setQrLoading(false)
+          load()
+          return
+        }
+        const qr = await api(`/instances/${inst.id}/qr`, { method: 'POST' }, getToken()!) as any
+        if (!alive) return
+        if (qr.status === 'connected') {
+          showSaved('WhatsApp conectado!')
+          setPendingInstance(null); setQrData(null); setQrLoading(false)
+          load()
+        } else if (qr.qr) {
+          setQrData({ qr: qr.qr, pairingCode: qr.pairingCode })
+          setQrLoading(false)
+        }
+      } catch { /* mantém o QR atual na tela */ }
+    }
+    const timer = setInterval(tick, 5000)
+    return () => { alive = false; clearInterval(timer) }
+  }, [pendingInstance])
 
   const createAndGenerateQr = async () => {
     if (!form.name.trim() || !form.sender_name.trim()) return
@@ -223,7 +253,7 @@ export default function ConexoesPage() {
               )}
 
               <div style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 16 }}>
-                QR Code expira em 60 segundos
+                O código é atualizado automaticamente. Escaneie com o WhatsApp.
               </div>
 
               <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
