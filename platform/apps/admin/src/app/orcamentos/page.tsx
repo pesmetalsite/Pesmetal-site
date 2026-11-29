@@ -193,7 +193,7 @@ export default function OrcamentosPage() {
 
   const searchContacts = async (q: string) => {
     try {
-      const r = await api(`/contacts?search=${encodeURIComponent(q)}&limit=50`, {}, getToken()!)
+      const r = await api(`/contacts?customers=1&search=${encodeURIComponent(q)}&limit=50`, {}, getToken()!)
       setContacts(r.contacts || [])
     } catch { setContacts([]) }
   }
@@ -217,6 +217,10 @@ export default function OrcamentosPage() {
 
   const resetEditor = (params?: URLSearchParams) => {
     setEditing(null)
+    setContactPickerOpen(false)
+    setEditContactMode(false)
+    setNewContactMode(!params?.get('contact_id'))
+    setNewContact(contactToForm({ id: '' }))
     setSelectedContact(null)
     setSaveState('idle')
     setForm({
@@ -247,6 +251,10 @@ export default function OrcamentosPage() {
 
   const openEditorEdit = (q: Quote) => {
     setEditing(q)
+    setContactPickerOpen(false)
+    setNewContactMode(false)
+    setEditContactMode(false)
+    setNewContact(contactToForm({ id: '' }))
     setForm({
       title: q.title || '',
       description: q.description || '',
@@ -315,7 +323,14 @@ export default function OrcamentosPage() {
   const handleSave = async () => {
     if (!form.title.trim()) { alert('Título é obrigatório'); return }
     setSaving(true)
-    const body = buildBody()
+    const customer = newContactMode ? newContact : undefined
+    if (customer && (!customer.name.trim() || !customer.phone.trim())) {
+      setSaving(false)
+      alert('Preencha nome e telefone do cliente ou selecione um cadastro existente')
+      return
+    }
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    const body = { ...buildBody(), contact_id: form.contact_id || null, customer }
     try {
       if (editing) {
         await api(`/quotes/${editing.id}`, { method: 'PUT', body: JSON.stringify(body) }, getToken()!)
@@ -418,23 +433,17 @@ export default function OrcamentosPage() {
     setForm(f => ({ ...f, contact_id: '' }))
   }
 
-  /** Cria OU atualiza cliente, mantendo vínculo com orçamento. */
   const saveContact = async () => {
+    if (!selectedContact?.id) return
     if (!newContact.name.trim() || !newContact.phone.trim()) {
       alert('Preencha nome e telefone do cliente')
       return
     }
     setCreatingContact(true)
     try {
-      let id = selectedContact?.id || ''
-      if (id) {
-        await api(`/contacts/${id}`, { method: 'PUT', body: JSON.stringify(newContact) }, getToken()!)
-        setSendMsg({ kind: 'ok', text: 'Cliente atualizado.' })
-      } else {
-        const r = await api('/contacts', { method: 'POST', body: JSON.stringify(newContact) }, getToken()!)
-        id = r.id
-        setSendMsg({ kind: 'ok', text: r.existing ? 'Cliente já existia e foi vinculado.' : 'Cliente criado e vinculado ao orçamento.' })
-      }
+      const id = selectedContact.id
+      await api('/contacts/' + id, { method: 'PUT', body: JSON.stringify(newContact) }, getToken()!)
+      setSendMsg({ kind: 'ok', text: 'Cliente atualizado.' })
       const updated: Contact = {
         id, name: newContact.name, phone: newContact.phone, email: newContact.email || null,
         company: newContact.company || null, document: newContact.document || null,
@@ -730,11 +739,11 @@ export default function OrcamentosPage() {
                 <Input label="CEP" value={newContact.address_zip} onChange={(e) => setNewContact({ ...newContact, address_zip: e.target.value })} placeholder="00000-000" />
               </div>
             </div>
-            <div className="flex justify-end mt-4">
+            {editContactMode ? <div className="flex justify-end mt-4">
               <Button variant="primary" size="sm" disabled={creatingContact} onClick={saveContact}>
-                {creatingContact ? <><span className="w-3 h-3 rounded-full border-2 border-current border-t-transparent animate-spin" /> Salvando...</> : <><Save size={14} /> {editContactMode ? 'Salvar alterações' : 'Criar e vincular'}</>}
+                {creatingContact ? <><span className="w-3 h-3 rounded-full border-2 border-current border-t-transparent animate-spin" /> Salvando...</> : <><Save size={14} /> Salvar alterações</>}
               </Button>
-            </div>
+            </div> : <p className="mt-3 text-xs text-text-muted">O cliente será registrado ao salvar o orçamento.</p>}
           </div>
         )}
 

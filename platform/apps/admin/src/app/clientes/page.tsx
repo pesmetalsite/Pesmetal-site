@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
-import { api, getToken, apiCached, invalidateCache } from '@/lib/api'
+import { api, getToken, invalidateCache } from '@/lib/api'
 import { useRealtime } from '@/lib/realtime'
 import { formatDate } from '@/lib/utils'
 import { Search, Phone, Building2, FileText, MessageSquare, Pencil, UserPlus, Save, Trash2 } from 'lucide-react'
@@ -55,7 +55,7 @@ export default function ClientesPage() {
   const loadContacts = useCallback(async (background = false) => {
     if (!background) setLoading(true)
     try {
-      const r = await apiCached(`/contacts?limit=200${search ? `&search=${encodeURIComponent(search)}` : ''}`, getToken()!)
+      const r = await api(`/contacts?customers=1&limit=200${search ? `&search=${encodeURIComponent(search)}` : ''}`, { signal: AbortSignal.timeout(10000) }, getToken()!)
       setContacts(r.contacts || [])
     } catch { /* mantém cache/stale */ }
     finally { if (!background) setLoading(false) }
