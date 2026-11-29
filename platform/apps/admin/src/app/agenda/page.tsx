@@ -332,9 +332,12 @@ export default function AgendaPage() {
                   </div>
                   {evs.length > 0 ? (
                     <div className="mt-1">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 text-brand-dark border border-brand/25 px-2 py-0.5 text-[10px] font-bold">
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full bg-brand/10 text-brand-dark border border-brand/25 px-2 py-0.5 text-[10px] font-bold"
+                        title={`${evs.length} compromisso${evs.length > 1 ? 's' : ''}`}
+                      >
                         <CalendarDays size={10} />
-                        {evs.length} compromisso{evs.length > 1 ? 's' : ''}
+                        {evs.length}
                       </span>
                     </div>
                   ) : (
