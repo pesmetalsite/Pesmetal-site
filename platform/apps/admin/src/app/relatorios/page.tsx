@@ -1,164 +1,91 @@
 'use client'
 import { useEffect, useState } from 'react'
 import AppShell from '@/components/AppShell'
-import { Card, Empty, Loading } from '@/components/ui/Card'
-import { Badge } from '@/components/ui/Badge'
+import { Card, Empty, Loading } from '@/components/ui'
 import { api, getToken } from '@/lib/api'
-import { formatCurrency } from '@/lib/utils'
+
+type Report = {
+  automation: { leads: number; started: number; replied: number; finished: number }
+  origins: { source: string; leads: number }[]
+  campaigns: { key: string; name: string; source: string; leads: number; started: number; replied: number }[]
+  unattributed: number
+}
+const fmt = new Intl.NumberFormat('pt-BR')
+const sources: Record<string, string> = {
+  meta_ads: 'Meta Ads', whatsapp: 'WhatsApp', 'wa-akg': 'WhatsApp', campaign_link: 'Link de campanha',
+  site: 'Site', site_form: 'Site', manual: 'Cadastro manual', unknown: 'Origem não identificada',
+}
 
 export default function RelatoriosPage() {
-  const [metrics, setMetrics] = useState<any>(null)
-  const [byService, setByService] = useState<any[]>([])
-  const [bySource, setBySource] = useState<any[]>([])
-  const [funnel, setFunnel] = useState<any[]>([])
-  const [campaigns, setCampaigns] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-
+  const [days, setDays] = useState(30)
+  const [result, setResult] = useState<{ days: number; data?: Report }>()
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
-    const signal = AbortSignal.timeout(12000)
-    Promise.all([
-      api('/dashboard/metrics', { signal }, getToken()!).catch(() => ({ metrics: null })),
-      api('/dashboard/leads-by-service', { signal }, getToken()!).catch(() => ({ data: [] })),
-      api('/dashboard/leads-by-source', { signal }, getToken()!).catch(() => ({ data: [] })),
-      api('/dashboard/funnel', { signal }, getToken()!).catch(() => ({ data: [] })),
-      api('/dashboard/campaigns', { signal }, getToken()!).catch(() => ({ data: [] })),
-    ]).then(([m, sv, src, f, c]) => {
-      setMetrics(m.metrics)
-      setByService(sv.data || [])
-      setBySource(src.data || [])
-      setFunnel(f.data || [])
-      setCampaigns(c.data || [])
-    }).finally(() => setLoading(false))
-  }, [])
+    const request = new AbortController()
+    api('/dashboard/lead-report?days=' + days, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(19000)]) }, getToken()!)
+      .then(data => { if (!request.signal.aborted) setResult({ days, data }) })
+      .catch(() => { if (!request.signal.aborted) setResult({ days }) })
+    return () => request.abort()
+  }, [days, attempt])
 
-  if (loading) return <AppShell title="Relatórios"><Loading /></AppShell>
-
-  const totalLeads = bySource.reduce((total, source) => total + Number(source.count), 0)
-  const maxFunnel = Math.max(...funnel.map((s) => s.count), 1)
-
+  const current = result?.days === days ? result : undefined
+  const data = current?.data
+  const stages = data ? [
+    { label: 'Leads no período', value: data.automation.leads },
+    { label: 'Entraram na automação', value: data.automation.started },
+    { label: 'Responderam à automação', value: data.automation.replied },
+    { label: 'Concluídos ou transferidos', value: data.automation.finished },
+  ] : []
   return (
     <AppShell title="Relatórios">
-      {!metrics && <p role="alert" className="card mb-4">Indicadores comerciais temporariamente indisponíveis.</p>}
-      {metrics && <div className="stats">
-        <Metric label="Leads no Período" value={metrics.leads_period} />
-        <Metric label="Conversão" value={`${metrics.conversion_rate}%`} />
-        <Metric label="Negociações" value={metrics.negotiations} />
-        <Metric label="Pipeline (R$)" value={formatCurrency(metrics.pipeline_value)} />
-        <Metric label="Valor Aprovado (R$)" value={formatCurrency(metrics.won_value)} />
-      </div>}
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card title="Leads por serviço" description="Distribuição de leads pelos serviços">
-          {byService.length === 0 ? (
-            <Empty icon="🧰" title="Sem dados de serviço" />
-          ) : (
-            <BarList rows={byService} valueKey="count" labelKey="service" />
-          )}
-        </Card>
-
-        <Card title="Leads por origem" description="Fonte de captação dos leads">
-          {bySource.length === 0 ? (
-            <Empty icon="📍" title="Sem origens registradas" />
-          ) : (
-            <div className="space-y-2">
-              {bySource.map((s) => {
-                const pct = totalLeads ? Math.round((s.count / totalLeads) * 100) : 0
-                return (
-                  <div key={s.source} className="flex items-center justify-between py-2 border-b border-border last:border-0">
-                    <Badge variant={s.source === 'whatsapp' ? 'success' : s.source === 'site_form' ? 'accent' : 'info'}>
-                      {s.source}
-                    </Badge>
-                    <div className="flex items-center gap-3">
-                      <span className="text-xs text-text-dim">{pct}%</span>
-                      <span className="font-display font-bold text-lg w-10 text-right">{s.count}</span>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </Card>
-
-        <Card title="Funil de vendas" description="Leads ativos por etapa">
-          {funnel.length === 0 ? (
-            <Empty icon="🎯" title="Sem dados de funil" />
-          ) : (
-            <div className="space-y-3">
-              {funnel.map((s) => (
-                <div key={s.id} className="space-y-1">
-                  <div className="flex justify-between text-xs">
-                    <span className="font-semibold">{s.name}</span>
-                    <span className="text-text-dim">{s.count}</span>
-                  </div>
-                  <div className="h-2 bg-bg-2 rounded-full overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all"
-                      style={{ width: `${Math.max((s.count / maxFunnel) * 100, 4)}%`, background: s.color }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-
-        <Card title="Campanhas" description="Atribuição de leads por campanha/origem">
-          {campaigns.length === 0 ? (
-            <Empty icon="📣" title="Sem campanhas registradas" description="Quando leads chegarem com UTM, aparecerão aqui." />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Campanha</th>
-                    <th>Origem</th>
-                    <th>Leads</th>
-                    <th>Fechados</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {campaigns.slice(0, 12).map((c, i) => (
-                    <tr key={i}>
-                      <td>{c.campaign}</td>
-                      <td><Badge variant="info">{c.source}</Badge></td>
-                      <td><strong>{c.leads}</strong></td>
-                      <td>{c.won || 0}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <p className="text-sm text-text-muted">Captação e engajamento dos leads</p>
+        <label className="flex items-center gap-2 text-sm">
+          Período
+          <select className="input" value={days} onChange={event => { setResult(undefined); setDays(Number(event.target.value)) }}>
+            {[7, 30, 90].map(value => <option key={value} value={value}>Últimos {value} dias</option>)}
+          </select>
+        </label>
       </div>
-    </AppShell>
-  )
-}
-
-function Metric({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="stat">
-      <div className="label">{label}</div>
-      <div className="value">{value}</div>
-    </div>
-  )
-}
-
-function BarList({ rows, valueKey, labelKey }: { rows: any[]; valueKey: string; labelKey: string }) {
-  const max = Math.max(...rows.map((r) => r[valueKey] || 0), 1)
-  return (
-    <div className="space-y-2">
-      {rows.slice(0, 12).map((r, i) => (
-        <div key={i} className="space-y-1">
-          <div className="flex justify-between text-xs">
-            <span className="font-semibold">{r[labelKey]}</span>
-            <span className="text-text-dim">{r[valueKey]}</span>
+      {!current ? <Loading /> : !data ? <div role="alert" className="card">
+        <p>Não foi possível carregar os relatórios.</p>
+        <button type="button" className="btn btn-ghost mt-2" onClick={() => { setResult(undefined); setAttempt(value => value + 1) }}>Tentar novamente</button>
+      </div> : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="lg:col-span-2">
+            <Card title="Top 3 campanhas" description="Ordenadas pelos leads que responderam à automação. Em caso de empate, vale o total de leads.">
+              {!data.campaigns.length ? <Empty title="Nenhuma campanha identificada no período" /> :
+                <div className="overflow-x-auto">
+                  <table className="table">
+                    <thead><tr><th>Campanha</th><th>Origem</th><th>Leads</th><th>Entraram na automação</th><th>Responderam</th></tr></thead>
+                    <tbody>{data.campaigns.map(campaign => <tr key={campaign.key}>
+                      <td className="font-semibold">{campaign.name}</td><td>{sources[campaign.source] || campaign.source}</td>
+                      <td>{fmt.format(campaign.leads)}</td><td>{fmt.format(campaign.started)}</td><td className="font-semibold">{fmt.format(campaign.replied)}</td>
+                    </tr>)}</tbody>
+                  </table>
+                </div>}
+              {data.unattributed > 0 && <p className="mt-3 text-xs text-text-muted">{fmt.format(data.unattributed)} lead(s) com referência de anúncio ou link ainda sem campanha identificada.</p>}
+            </Card>
           </div>
-          <div className="h-2 bg-bg-2 rounded-full overflow-hidden">
-            <div className="h-full rounded-full bg-gradient-to-r from-brand to-brand-2" style={{ width: `${Math.max((r[valueKey] / max) * 100, 4)}%` }} />
-          </div>
+          <Card title="Origem dos leads">
+            {!data.origins.length ? <Empty title="Nenhum lead no período" /> : <ul className="space-y-2">
+              {data.origins.map(origin => <li key={origin.source} className="flex justify-between gap-2 border-b border-border py-2 text-sm">
+                <span>{sources[origin.source] || origin.source}</span><strong>{fmt.format(origin.leads)}</strong>
+              </li>)}
+            </ul>}
+          </Card>
+          <Card title="Automação" description="A resposta é uma mensagem enviada pelo lead depois de receber uma mensagem automática no WhatsApp.">
+            <dl className="space-y-3">
+              {stages.map((stage, index) => <div key={stage.label}>
+                <div className="flex justify-between gap-2 text-sm"><dt>{stage.label}</dt><dd className="font-semibold">{fmt.format(stage.value)}</dd></div>
+                <div className="mt-1 h-1.5 rounded-full bg-bg-2" aria-hidden="true">
+                  <div className="h-full rounded-full" style={{ background: ['#557d68', '#27785f', '#1c705c', '#275a8d'][index], width: (stage.value / (data.automation.leads || 1) * 100) + '%' }} />
+                </div>
+              </div>)}
+            </dl>
+          </Card>
         </div>
-      ))}
-    </div>
+      )}
+    </AppShell>
   )
 }
