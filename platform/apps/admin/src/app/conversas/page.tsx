@@ -103,6 +103,11 @@ export default function ConversasPage() {
   const [editingName, setEditingName] = useState(false)
   const [editNameVal, setEditNameVal] = useState('')
 
+  // status da conexão do WhatsApp (bloqueia o chat quando nada está conectado)
+  const [channels, setChannels] = useState<{ checked: boolean; anyConnected: boolean }>({ checked: false, anyConnected: false })
+  const syncedChannels = useRef<Set<string>>(new Set())
+  const [reloadTick, setReloadTick] = useState(0)
+
   const chatRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const sentinelRef = useRef<HTMLDivElement>(null)
@@ -194,7 +199,31 @@ export default function ConversasPage() {
     }
     run()
     return () => { alive = false }
-  }, [filter, search])
+  }, [filter, search, reloadTick])
+
+  // conexão do WhatsApp: bloqueia o chat quando nada está conectado e
+  // sincroniza sozinho quando um número novo passa a estar conectado
+  useEffect(() => {
+    let alive = true
+    const check = async () => {
+      try {
+        const r: any = await api('/instances', {}, getToken()!)
+        if (!alive) return
+        const connected = (r.instances || []).filter((i: any) => i.status === 'connected')
+        setChannels({ checked: true, anyConnected: connected.length > 0 })
+        const fresh = connected.map((i: any) => i.instance_name).filter((n: string) => n && !syncedChannels.current.has(n))
+        if (fresh.length) {
+          fresh.forEach((n: string) => syncedChannels.current.add(n))
+          api('/whatsapp/conversations/sync', { method: 'POST', body: JSON.stringify({ instance_name: fresh[0] }) }, getToken()!)
+            .then(() => setTimeout(() => { if (alive) setReloadTick(v => v + 1) }, 4000))
+            .catch(() => { /* tenta no próximo ciclo */ })
+        }
+      } catch { if (alive) setChannels(c => (c.checked ? c : { checked: true, anyConnected: false })) }
+    }
+    check()
+    const iv = setInterval(check, 10000)
+    return () => { alive = false; clearInterval(iv) }
+  }, [])
 
   // deep-link fora da 1ª página: busca a conversa real por id
   useEffect(() => {
@@ -544,6 +573,19 @@ export default function ConversasPage() {
 
   return (
     <AppShell title="Conversas WhatsApp">
+      {channels.checked && !channels.anyConnected && (
+        <div className="fixed inset-0 z-40 bg-bg-0/95 backdrop-blur-sm flex items-center justify-center p-6">
+          <div className="card p-10 text-center flex flex-col items-center max-w-lg">
+            <div className="text-5xl mb-2">📵</div>
+            <h2 className="font-display font-bold text-xl mb-2">Nenhum WhatsApp conectado</h2>
+            <p className="text-sm text-text-dim mb-5">
+              Conecte um número para receber e responder as conversas. Assim que a conexão for feita,
+              as mensagens são sincronizadas automaticamente.
+            </p>
+            <button className="btn btn-primary" onClick={() => router.push('/conexoes')}>Conectar número</button>
+          </div>
+        </div>
+      )}
       <div className="conv-grid">
         {/* ===== LISTA ===== */}
         <div className="card conv-col-list">
