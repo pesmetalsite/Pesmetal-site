@@ -3,7 +3,7 @@ export type Format={bg?:string;color?:string;bold?:boolean;align?:'left'|'center
 export type Sheet={name:string;rows:Cell[][];formats:Record<string,Format>;widths:number[];dropdowns:Record<string,string[]>;frozenRows:number}
 export type Book={id:string;name:string;sheets:Sheet[];revision:number;updated_at:string}
 export const columnName=(i:number):string=>{let s='';for(i++;i>0;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s}
-export const colIndex=(s:string)=>[...s.toUpperCase()].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0)-1
+export const colIndex=(s:string)=>s.toUpperCase().split('').reduce((n,c)=>n*26+c.charCodeAt(0)-64,0)-1
 export const key=(r:number,c:number)=>r+':'+c
 export const emptySheet=(name='Planilha 1'):Sheet=>({name,rows:Array.from({length:25},()=>Array(12).fill(null)),formats:{},widths:[],dropdowns:{},frozenRows:0})
 export const headers=['NOME','TELEFONE','DATA','MODELO','STATUS','ORÇAMENTO TOTAL','VALOR ABERTO','FEITO','PAGO','DESCRIÇÃO/COMENTÁRIOS']
