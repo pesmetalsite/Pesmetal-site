@@ -5,7 +5,7 @@ import Link from 'next/link'
 import {
   LayoutDashboard, MessageSquare, KanbanSquare, CalendarDays,
   Zap, BarChart3, Link2, Settings, LogOut, Bell, CheckCheck,
-  Users, FileText, GraduationCap,
+  Users, FileText, GraduationCap, FileSpreadsheet, Plug,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { api, getToken, getUser, clearToken } from '@/lib/api'
@@ -22,6 +22,7 @@ const NAV = [
   { section: 'Comercial', items: [
     { path: '/clientes', label: 'Clientes', icon: Users },
     { path: '/orcamentos', label: 'Orçamentos', icon: FileText },
+    { path: '/planilhas', label: 'Planilhas', icon: FileSpreadsheet },
   ]},
   { section: 'Gestão', items: [
     { path: '/automacoes', label: 'Automações', icon: Zap },
@@ -29,6 +30,7 @@ const NAV = [
   ]},
   { section: 'Sistema', items: [
     { path: '/conexoes', label: 'Conexões', icon: Link2 },
+    { path: '/conexao-ia', label: 'Conexão IA', icon: Plug },
     { path: '/configuracoes', label: 'Configurações', icon: Settings },
     { path: '/tutorial', label: 'Tutorial', icon: GraduationCap },
   ]},
